@@ -4,6 +4,8 @@ import dev.bum.audit_service.security.SecurityConfig;
 import dev.bum.audit_service.ticketing.explanation.TicketingExplanationController;
 import dev.bum.audit_service.ticketing.explanation.TicketingExplanationCancellationTargetService;
 import dev.bum.audit_service.ticketing.explanation.TicketingExplanationManagementController;
+import dev.bum.audit_service.ticketing.explanation.TicketingExplanationSanction;
+import dev.bum.audit_service.ticketing.explanation.TicketingExplanationSanctionService;
 import dev.bum.audit_service.ticketing.explanation.TicketingExplanationService;
 import dev.bum.audit_service.ticketing.explanation.TicketingExplanation.SubmissionRequest;
 import dev.bum.audit_service.ticketing.explanation.TicketingExplanation.SelectCancellationTarget;
@@ -54,6 +56,7 @@ class TicketingDetectionLogControllerTest {
     @MockitoBean TicketingDetectionLogPersistenceService persistenceService;
     @MockitoBean TicketingExplanationService explanations;
     @MockitoBean TicketingExplanationCancellationTargetService cancellationTargets;
+    @MockitoBean TicketingExplanationSanctionService sanctions;
 
     @Test
     void admin_can_filter_and_receive_the_list_page() throws Exception {
@@ -168,6 +171,27 @@ class TicketingDetectionLogControllerTest {
                 .andExpect(status().isOk());
         verify(cancellationTargets).candidates(7L, 1, 10, "Bearer admin");
         verify(cancellationTargets).select(7L, "admin", new SelectCancellationTarget(31L, 29L), "Bearer admin");
+    }
+
+    @Test
+    void onlyAdminsCanExecuteSanctionsAndTheActorComesFromAuthentication() throws Exception {
+
+        authenticate("buyer", "ROLE_USER");
+        authenticate("admin", "ROLE_ADMIN");
+        String url = "/api/v1/manage/ticketing-explanations/7/sanction";
+        String body = """
+                {"reservationId":31,"action":"CANCEL_RESERVATION","actor":"buyer"}
+                """;
+
+        mvc.perform(put(url).header("Authorization", "Bearer buyer").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(sanctions);
+
+        mvc.perform(put(url).header("Authorization", "Bearer admin").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk());
+        verify(sanctions).execute(7L, "admin",
+                new TicketingExplanationSanction.Execute(31L, TicketingExplanationSanction.Action.CANCEL_RESERVATION, null, null),
+                "Bearer admin");
     }
 
     private void authenticate(String userId, String role) {

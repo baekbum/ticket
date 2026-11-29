@@ -107,6 +107,18 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_ticketing_explanation_detection_log
 CREATE INDEX IF NOT EXISTS idx_ticketing_explanation_status
     ON ticketing_explanation(status, id DESC);
 
+CREATE TABLE IF NOT EXISTS ticketing_explanation_sanction (
+    case_id BIGINT PRIMARY KEY REFERENCES ticketing_explanation(id),
+    reservation_id BIGINT NOT NULL,
+    action VARCHAR(30) NOT NULL CHECK (action IN ('CANCEL_RESERVATION', 'CANCEL_AND_SUSPEND')),
+    suspend_until DATE,
+    requested_by VARCHAR(50) NOT NULL,
+    requested_at TIMESTAMPTZ NOT NULL,
+    cancellation_completed_at TIMESTAMPTZ,
+    suspension_completed_at TIMESTAMPTZ,
+    last_failure VARCHAR(300)
+);
+
 CREATE TABLE IF NOT EXISTS ticketing_explanation_submission (
     id BIGSERIAL PRIMARY KEY,
     case_id BIGINT NOT NULL REFERENCES ticketing_explanation(id),

@@ -133,7 +133,8 @@ public final class TicketingExplanation {
             Case explanation,
             List<History> history,
             List<Submission> submissions,
-            CancellationTarget cancellationTarget
+            CancellationTarget cancellationTarget,
+            TicketingExplanationSanction.Result sanction
     ) {
     }
 

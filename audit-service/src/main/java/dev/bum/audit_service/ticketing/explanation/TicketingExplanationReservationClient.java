@@ -1,7 +1,9 @@
 package dev.bum.audit_service.ticketing.explanation;
 
 import dev.bum.common.feign.dto.CustomPageResponse;
+import dev.bum.common.service.ticket.reservation.dto.CancelReservationRequest;
 import dev.bum.common.service.ticket.reservation.dto.ReservationCondRequest;
+import dev.bum.common.service.ticket.reservation.dto.ReservationDetailResponse;
 import dev.bum.common.service.ticket.reservation.dto.ReservationResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
@@ -24,6 +26,7 @@ class TicketingExplanationReservationClient {
     private static final String MANAGE_RESERVATIONS = "/api/v1/manage/reservation";
 
     private final RestClient client;
+    private final RestClient refundClient;
 
     TicketingExplanationReservationClient(
             RestClient.Builder builder,
@@ -38,6 +41,12 @@ class TicketingExplanationReservationClient {
         client = builder.baseUrl(ticketUrl)
                 .requestFactory(factory)
                 .build();
+
+        JdkClientHttpRequestFactory refundFactory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(2))
+                .build());
+        refundFactory.setReadTimeout(Duration.ofSeconds(100));
+        refundClient = builder.requestFactory(refundFactory).build();
     }
 
     CustomPageResponse<ReservationResponse> search(ReservationCondRequest condition, String authorization) {
@@ -57,6 +66,66 @@ class TicketingExplanationReservationClient {
                 .header(HttpHeaders.AUTHORIZATION, authorization)
                 .retrieve()
                 .body(ReservationResponse.class));
+    }
+
+    ReservationDetailResponse findDetail(long reservationId, String authorization) {
+
+        return read(() -> client.get()
+                .uri(MANAGE_RESERVATIONS + "/select/detail/{id}", reservationId)
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .retrieve()
+                .body(ReservationDetailResponse.class));
+    }
+
+    void cancel(long reservationId, CancelReservationRequest request, String authorization) {
+
+        write(() -> client.put()
+                .uri(MANAGE_RESERVATIONS + "/cancel/id/{id}", reservationId)
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .body(request)
+                .retrieve()
+                .toBodilessEntity());
+    }
+
+    void refund(long reservationId, CancelReservationRequest request, String authorization) {
+
+        write(() -> refundClient.post()
+                .uri(MANAGE_RESERVATIONS + "/{id}/refunds", reservationId)
+                .header(HttpHeaders.AUTHORIZATION, authorization)
+                .body(request)
+                .retrieve()
+                .toBodilessEntity());
+    }
+
+    private void write(Runnable command) {
+
+        try {
+            command.run();
+        } catch (RestClientResponseException failure) {
+            HttpStatus status = HttpStatus.resolve(failure.getStatusCode().value());
+
+            if (status == HttpStatus.BAD_REQUEST) {
+                throw new ResponseStatusException(status, "예매 상태, 환불 기한과 입력한 환불 정보를 확인해주세요.");
+            }
+
+            if (status == HttpStatus.CONFLICT) {
+                throw new ResponseStatusException(status, "진행 중인 취소·환불이 있습니다. 예매 처리 내역을 확인해주세요.");
+            }
+
+            if (status == HttpStatus.UNAUTHORIZED || status == HttpStatus.FORBIDDEN) {
+                throw new ResponseStatusException(status, "예매 취소·환불을 실행할 권한을 확인해주세요.");
+            }
+
+            throw unconfirmed();
+        } catch (RestClientException failure) {
+            throw unconfirmed();
+        }
+    }
+
+    private ResponseStatusException unconfirmed() {
+
+        return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "예매 취소·환불 결과를 확인할 수 없습니다. 같은 제재를 다시 실행해 상태를 확인해주세요.");
     }
 
     private <T> T read(Supplier<T> query) {

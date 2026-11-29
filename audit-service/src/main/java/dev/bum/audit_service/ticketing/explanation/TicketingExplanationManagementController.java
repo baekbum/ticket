@@ -8,6 +8,9 @@ import dev.bum.audit_service.ticketing.explanation.TicketingExplanation.Reservat
 import dev.bum.audit_service.ticketing.explanation.TicketingExplanation.Review;
 import dev.bum.audit_service.ticketing.explanation.TicketingExplanation.SelectCancellationTarget;
 import dev.bum.audit_service.ticketing.explanation.TicketingExplanation.Status;
+import dev.bum.audit_service.ticketing.explanation.TicketingExplanationSanction.Execute;
+import dev.bum.audit_service.ticketing.explanation.TicketingExplanationSanction.Preview;
+import dev.bum.audit_service.ticketing.explanation.TicketingExplanationSanction.Result;
 import dev.bum.common.feign.dto.CustomPageResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -33,6 +36,7 @@ public class TicketingExplanationManagementController {
 
     private final TicketingExplanationService service;
     private final TicketingExplanationCancellationTargetService cancellationTargets;
+    private final TicketingExplanationSanctionService sanctions;
 
     @GetMapping
     public CustomPageResponse<Case> list(
@@ -98,5 +102,22 @@ public class TicketingExplanationManagementController {
     ) {
 
         return cancellationTargets.select(id, actor, selection, authorization);
+    }
+
+    @GetMapping("/{id}/sanction-preview")
+    public Preview sanctionPreview(@PathVariable long id, @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
+
+        return sanctions.preview(id, authorization);
+    }
+
+    @PutMapping("/{id}/sanction")
+    public Result executeSanction(
+            @PathVariable long id,
+            @AuthenticationPrincipal String actor,
+            @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
+            @Valid @RequestBody Execute execution
+    ) {
+
+        return sanctions.execute(id, actor, execution, authorization);
     }
 }

@@ -2,10 +2,13 @@ package dev.bum.audit_service.ticketing;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import dev.bum.audit_service.config.KafkaConsumerConfig;
 import dev.bum.audit_service.kafka.TicketingDetectionLogConsumer;
 import dev.bum.audit_service.ticketing.explanation.TicketingExplanationCancellationTargetService;
+import dev.bum.audit_service.ticketing.explanation.TicketingExplanationSanction;
+import dev.bum.audit_service.ticketing.explanation.TicketingExplanationSanctionService;
 import dev.bum.audit_service.ticketing.explanation.TicketingExplanationService;
 import dev.bum.common.feign.dto.CustomPageResponse;
 import dev.bum.common.kafka.dlt.KafkaDltSlackNotifier;
@@ -14,7 +17,13 @@ import dev.bum.common.kafka.ticketing.TicketingDetectionType;
 import dev.bum.common.service.audit.dto.TicketingDetectionLogCondRequest;
 import dev.bum.common.service.audit.dto.TicketingDetectionLogDetailResponse;
 import dev.bum.common.service.audit.dto.TicketingDetectionLogListResponse;
+import dev.bum.common.service.ticket.payment.dto.PaymentResponse;
+import dev.bum.common.service.ticket.payment.dto.RefundAccountRequest;
+import dev.bum.common.service.ticket.payment.enums.BankCompany;
+import dev.bum.common.service.ticket.payment.enums.PaymentMethod;
+import dev.bum.common.service.ticket.reservation.dto.ReservationDetailResponse;
 import dev.bum.common.service.ticket.reservation.dto.ReservationResponse;
+import dev.bum.common.service.ticket.ticket.dto.TicketResponse;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -60,11 +69,13 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -91,6 +102,10 @@ class TicketingDetectionLogConsumerIntegrationTest {
     private static final ObjectMapper RESERVATION_JSON = new ObjectMapper();
     private static final Map<Long, ReservationResponse> RESERVATIONS = new ConcurrentHashMap<>();
     private static final AtomicReference<String> RESERVATION_SEARCH = new AtomicReference<>();
+    private static final List<String> SANCTION_CALLS = new CopyOnWriteArrayList<>();
+    private static final Map<Long, JsonNode> SANCTION_CANCEL_REQUESTS = new ConcurrentHashMap<>();
+    private static final AtomicBoolean USER_SERVICE_FAILS = new AtomicBoolean();
+    private static final AtomicBoolean REFUND_RESPONSE_LOST = new AtomicBoolean();
     private static HttpServer ticketService;
 
     @Configuration
@@ -135,7 +150,14 @@ class TicketingDetectionLogConsumerIntegrationTest {
                             .toList();
                     result = CustomPageResponse.of(found, 10, 0, found.size(), 1);
                 } else {
-                    result = RESERVATIONS.get(Long.parseLong(path.substring(path.lastIndexOf('/') + 1)));
+                    ReservationResponse reservation = RESERVATIONS.get(Long.parseLong(path.substring(path.lastIndexOf('/') + 1)));
+                    result = path.contains("/select/detail/") && reservation != null
+                            ? ReservationDetailResponse.builder()
+                                    .reservation(reservation)
+                                    .payment(PaymentResponse.builder().method(PaymentMethod.BANK_TRANSFER).build())
+                                    .tickets(List.of(TicketResponse.builder().ticketId(55L).status(reservation.getStatus()).build()))
+                                    .build()
+                            : reservation;
                 }
 
                 if (result == null) {
@@ -143,14 +165,61 @@ class TicketingDetectionLogConsumerIntegrationTest {
                     return;
                 }
 
-                byte[] body = RESERVATION_JSON.writeValueAsBytes(result);
-                exchange.getResponseHeaders().set("Content-Type", "application/json");
-                exchange.sendResponseHeaders(200, body.length);
-                exchange.getResponseBody().write(body);
+                sendJson(exchange, result);
+            }
+        });
+        ticketService.createContext("/api/v1/manage/reservation/", exchange -> {
+            try (exchange) {
+                if (!"Bearer admin-token".equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
+                    exchange.sendResponseHeaders(401, -1);
+                    return;
+                }
+
+                String[] path = exchange.getRequestURI().getPath().split("/");
+                boolean refund = "refunds".equals(path[path.length - 1]);
+                long id = Long.parseLong(path[path.length - (refund ? 2 : 1)]);
+                SANCTION_CALLS.add(refund ? "refund:" + id : "cancel:" + id);
+                SANCTION_CANCEL_REQUESTS.put(id, RESERVATION_JSON.readTree(exchange.getRequestBody()));
+                RESERVATIONS.get(id).setStatus("CANCELLED");
+
+                if (refund && REFUND_RESPONSE_LOST.getAndSet(false)) {
+                    exchange.sendResponseHeaders(503, -1);
+                    return;
+                }
+
+                sendJson(exchange, Map.of("reservationId", id));
+            }
+        });
+        ticketService.createContext("/api/v1/manage/blacklist/id/", exchange -> {
+            try (exchange) {
+                if (!"Bearer admin-token".equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
+                    exchange.sendResponseHeaders(401, -1);
+                    return;
+                }
+
+                String path = exchange.getRequestURI().getPath();
+                String userId = path.substring(path.lastIndexOf('/') + 1);
+                SANCTION_CALLS.add("suspend:" + userId);
+
+                if (USER_SERVICE_FAILS.get()) {
+                    exchange.sendResponseHeaders(503, -1);
+                    return;
+                }
+
+                sendJson(exchange, Map.of("userId", userId, "isBlacklisted", true));
             }
         });
         ticketService.start();
         registry.add("app.ticketing-explanation.ticket-url", () -> "http://127.0.0.1:" + ticketService.getAddress().getPort());
+        registry.add("app.ticketing-explanation.user-url", () -> "http://127.0.0.1:" + ticketService.getAddress().getPort());
+    }
+
+    private static void sendJson(HttpExchange exchange, Object result) throws IOException {
+
+        byte[] body = RESERVATION_JSON.writeValueAsBytes(result);
+        exchange.getResponseHeaders().set("Content-Type", "application/json");
+        exchange.sendResponseHeaders(200, body.length);
+        exchange.getResponseBody().write(body);
     }
 
     @AfterAll
@@ -162,6 +231,7 @@ class TicketingDetectionLogConsumerIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired TicketingDetectionLogPersistenceService persistenceService;
     @Autowired TicketingExplanationService explanations;
+    @Autowired TicketingExplanationSanctionService sanctions;
     @Autowired TicketingExplanationCancellationTargetService cancellationTargets;
 
     @Test
@@ -390,6 +460,107 @@ class TicketingDetectionLogConsumerIntegrationTest {
             assertThat(target.selectedBy()).isEqualTo("second");
             assertThat(target.selectedAt()).isNotNull();
         });
+    }
+
+    @Test
+    void retriedSanctionFinishesSuspensionWithoutCancellingTheReservationTwice() throws Exception {
+
+        String owner = UUID.randomUUID().toString();
+        String token = "Bearer admin-token";
+        long id = rejectedExplanation(owner);
+        reservation(401L, 101L, owner, "PENDING_PAYMENT");
+        reservation(402L, 101L, owner, "PAID");
+        cancellationTargets.select(id, "admin", new SelectCancellationTarget(401L, null), token);
+        TicketingExplanationSanction.Execute request = new TicketingExplanationSanction.Execute(
+                401L, TicketingExplanationSanction.Action.CANCEL_AND_SUSPEND, null, null);
+
+        assertThat(sanctions.preview(id, token).refundAccountRequired()).isFalse();
+
+        USER_SERVICE_FAILS.set(true);
+        try {
+            TicketingExplanationSanction.Result partial = sanctions.execute(id, "admin", request, token);
+            assertThat(partial.cancellationCompletedAt()).isNotNull();
+            assertThat(partial.suspensionCompletedAt()).isNull();
+            assertThat(partial.lastFailure()).contains("계정 정지");
+            assertThat(explanations.detail(id).sanction()).isEqualTo(partial);
+        } finally {
+            USER_SERVICE_FAILS.set(false);
+        }
+
+        assertThatThrownBy(() -> cancellationTargets.select(id, "admin", new SelectCancellationTarget(402L, 401L), token))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+
+        TicketingExplanationSanction.Result completed = sanctions.execute(id, "second-admin", request, token);
+        assertThat(completed.requestedBy()).isEqualTo("admin");
+        assertThat(completed.suspensionCompletedAt()).isNotNull();
+        assertThat(completed.lastFailure()).isNull();
+        assertThat(sanctions.execute(id, "second-admin", request, token)).isEqualTo(completed);
+        assertThat(SANCTION_CALLS).filteredOn(call -> call.endsWith("401") || call.endsWith(owner))
+                .containsExactly("cancel:401", "suspend:" + owner, "suspend:" + owner);
+    }
+
+    @Test
+    void paidBankReservationUsesRefundAndRequiresAnAccountBeforeSuspension() throws Exception {
+
+        String owner = UUID.randomUUID().toString();
+        String token = "Bearer admin-token";
+        long id = rejectedExplanation(owner);
+        reservation(403L, 101L, owner, "PAID");
+        cancellationTargets.select(id, "admin", new SelectCancellationTarget(403L, null), token);
+
+        assertThat(sanctions.preview(id, token).refundAccountRequired()).isTrue();
+
+        TicketingExplanationSanction.Result missingAccount = sanctions.execute(id, "admin",
+                new TicketingExplanationSanction.Execute(403L, TicketingExplanationSanction.Action.CANCEL_AND_SUSPEND, null, null), token);
+        assertThat(missingAccount.cancellationCompletedAt()).isNull();
+        assertThat(missingAccount.lastFailure()).contains("환불");
+        assertThat(SANCTION_CALLS).doesNotContain("suspend:" + owner, "refund:403", "cancel:403");
+
+        RefundAccountRequest account = new RefundAccountRequest(BankCompany.KB, "123456", "buyer");
+        REFUND_RESPONSE_LOST.set(true);
+        TicketingExplanationSanction.Result unconfirmed = sanctions.execute(id, "admin",
+                new TicketingExplanationSanction.Execute(403L, TicketingExplanationSanction.Action.CANCEL_AND_SUSPEND, null, account), token);
+        assertThat(unconfirmed.cancellationCompletedAt()).isNull();
+        assertThat(SANCTION_CALLS).doesNotContain("suspend:" + owner);
+
+        TicketingExplanationSanction.Result completed = sanctions.execute(id, "admin",
+                new TicketingExplanationSanction.Execute(403L, TicketingExplanationSanction.Action.CANCEL_AND_SUSPEND, null, null), token);
+
+        assertThat(completed.cancellationCompletedAt()).isNotNull();
+        assertThat(completed.suspensionCompletedAt()).isNotNull();
+        assertThat(SANCTION_CALLS).filteredOn(call -> call.endsWith("403") || call.endsWith(owner))
+                .containsExactly("refund:403", "suspend:" + owner);
+        JsonNode refund = SANCTION_CANCEL_REQUESTS.get(403L);
+        assertThat(refund.path("selectedTicketIdList").get(0).asLong()).isEqualTo(55L);
+        assertThat(refund.path("userId").asText()).isEqualTo(owner);
+        assertThat(refund.path("eventId").asLong()).isEqualTo(101L);
+    }
+
+    @Test
+    void cancelOnlyLeavesTheAccountUntouched() throws Exception {
+
+        String owner = UUID.randomUUID().toString();
+        String token = "Bearer admin-token";
+        long id = rejectedExplanation(owner);
+        reservation(404L, 101L, owner, "PENDING_PAYMENT");
+        cancellationTargets.select(id, "admin", new SelectCancellationTarget(404L, null), token);
+
+        TicketingExplanationSanction.Result completed = sanctions.execute(id, "admin",
+                new TicketingExplanationSanction.Execute(404L, TicketingExplanationSanction.Action.CANCEL_RESERVATION, null, null), token);
+
+        assertThat(completed.cancellationCompletedAt()).isNotNull();
+        assertThat(completed.suspensionCompletedAt()).isNull();
+        assertThat(SANCTION_CALLS).contains("cancel:404").doesNotContain("suspend:" + owner);
+    }
+
+    private long rejectedExplanation(String owner) throws Exception {
+
+        long log = insertLog(101L, owner, TicketingDetectionType.PREPARE_TOO_FAST, Instant.parse("2026-11-24T13:00:00Z"));
+        long id = explanations.openFromDetection(log, "admin", null).id();
+        explanations.submit(id, owner, new SubmissionRequest(1, "Explanation"), List.of());
+        explanations.review(id, "admin", new Review(Decision.REJECT, 1, "Reason"));
+        return id;
     }
 
     private void reservation(long id, long eventId, String userId, String status) {

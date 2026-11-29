@@ -9,6 +9,7 @@ import dev.bum.common.service.ticket.reservation.enums.ReservationStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
@@ -25,6 +26,7 @@ public class TicketingExplanationCancellationTargetService {
             ReservationStatus.PENDING_PAYMENT.name(), ReservationStatus.PAID.name(), ReservationStatus.PARTIALLY_CANCELLED.name());
 
     private final TicketingExplanationRepository explanations;
+    private final TicketingExplanationSanctionRepository sanctions;
     private final TicketingExplanationReservationClient reservations;
 
     public CustomPageResponse<ReservationCandidate> candidates(long id, int page, int size, String authorization) {
@@ -61,12 +63,17 @@ public class TicketingExplanationCancellationTargetService {
         );
     }
 
+    @Transactional
     public CancellationTarget select(long id, String actor, SelectCancellationTarget request, String authorization) {
 
-        TicketingExplanationEntity explanation = rejectedCase(id);
+        TicketingExplanationEntity explanation = requireRejected(explanations.findLockedById(id).orElseThrow(this::notFound));
         CancellationTarget current = explanation.toCancellationTarget();
 
         if (current != null && current.reservationId() == request.reservationId()) return current;
+
+        if (sanctions.existsById(id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "제재를 시작한 예매는 변경할 수 없습니다.");
+        }
 
         long expected = request.expectedReservationId() == null ? 0 : request.expectedReservationId();
 
@@ -81,36 +88,28 @@ public class TicketingExplanationCancellationTargetService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "현재 상태의 예매는 취소 대상으로 지정할 수 없습니다.");
         }
 
-        Instant selectedAt = Instant.now();
+        explanation.selectCancellationTarget(request.reservationId(), actor, Instant.now());
 
-        if (explanations.updateCancellationTarget(
-                id,
-                Status.VIOLATION_CONFIRMED,
-                request.reservationId(),
-                expected,
-                actor,
-                selectedAt
-        ) == 1) {
-            return new CancellationTarget(request.reservationId(), actor, selectedAt);
-        }
-
-        CancellationTarget updated = rejectedCase(id).toCancellationTarget();
-
-        if (updated != null && updated.reservationId() == request.reservationId()) return updated;
-
-        throw selectionChanged();
+        return explanation.toCancellationTarget();
     }
 
     private TicketingExplanationEntity rejectedCase(long id) {
 
-        TicketingExplanationEntity explanation = explanations.findById(id).orElseThrow(
-                () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "소명 건을 찾을 수 없습니다."));
+        return requireRejected(explanations.findById(id).orElseThrow(this::notFound));
+    }
+
+    private TicketingExplanationEntity requireRejected(TicketingExplanationEntity explanation) {
 
         if (explanation.getStatus() != Status.VIOLATION_CONFIRMED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "반려된 소명 건에서만 취소 대상 예매를 지정할 수 있습니다.");
         }
 
         return explanation;
+    }
+
+    private ResponseStatusException notFound() {
+
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "소명 건을 찾을 수 없습니다.");
     }
 
     private boolean matches(TicketingDetectionLogEntity detection, ReservationResponse reservation) {

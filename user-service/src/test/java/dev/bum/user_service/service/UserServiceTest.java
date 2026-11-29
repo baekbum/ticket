@@ -376,6 +376,22 @@ class UserServiceTest {
     }
 
     @Test
+    void ticketingBlacklistPreservesAnExistingLongerSuspension() {
+
+        LocalDate currentUntil = LocalDate.now().plusDays(10);
+        User current = User.builder().userId("user01").role(UserRole.ROLE_USER).status(UserStatus.ACTIVE)
+                .isBlacklisted(true).blacklistedUntil(currentUntil).build();
+        given(userRepository.selectById("user01")).willReturn(current);
+
+        UserResponse response = userService.blacklist("user01", currentUntil.minusDays(3));
+
+        assertThat(response.getIsBlacklisted()).isTrue();
+        assertThat(response.getBlacklistedUntil()).isEqualTo(currentUntil);
+        then(userRepository).should(never()).update(any(), any());
+        then(outboxService).should(never()).enqueue(any());
+    }
+
+    @Test
     @DisplayName("블랙리스트 종료 일시를 변경하거나 기간 제한 없이 설정할 수 있음")
     void blacklist_period_can_be_changed_or_cleared() {
         User user = User.builder().status(UserStatus.ACTIVE).isBlacklisted(false).build();

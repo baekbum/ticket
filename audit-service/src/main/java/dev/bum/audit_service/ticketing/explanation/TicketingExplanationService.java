@@ -27,6 +27,7 @@ import static dev.bum.audit_service.ticketing.explanation.TicketingExplanation.*
 public class TicketingExplanationService {
 
     private final TicketingExplanationRepository cases;
+    private final TicketingExplanationSanctionRepository sanctions;
     private final TicketingExplanationDetailsRepository details;
     private final TicketingDetectionLogJpaRepository detections;
 
@@ -87,7 +88,8 @@ public class TicketingExplanationService {
                 explanation.toCase(),
                 details.history(id),
                 details.submissions(id),
-                explanation.toCancellationTarget()
+                explanation.toCancellationTarget(),
+                sanctions.findById(id).map(TicketingExplanationSanctionEntity::toResult).orElse(null)
         );
     }
 

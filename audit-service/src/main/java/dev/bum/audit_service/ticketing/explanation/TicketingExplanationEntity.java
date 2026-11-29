@@ -105,4 +105,12 @@ class TicketingExplanationEntity {
         return cancellationReservationId == null ? null
                 : new CancellationTarget(cancellationReservationId, cancellationTargetSelectedBy, cancellationTargetSelectedAt);
     }
+
+    // 관리자가 확인한 예매와 지정 이력을 기록한다.
+    void selectCancellationTarget(long reservationId, String actor, Instant selectedAt) {
+
+        cancellationReservationId = reservationId;
+        cancellationTargetSelectedBy = actor;
+        cancellationTargetSelectedAt = selectedAt;
+    }
 }

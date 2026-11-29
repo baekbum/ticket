@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { adminFetch } from './api';
 import CancellationReservationPicker, { type CancellationTarget } from './CancellationReservationPicker';
+import TicketingSanctionPanel, { type SanctionResult } from './TicketingSanctionPanel';
 import { detectionLabels, detectionLogEndpoint, type LogDetail } from './ticketingDetection';
 import './TicketingDetectionLogs.css';
 import './TicketingExplanations.css';
@@ -34,6 +35,7 @@ type Detail = {
   history: { action: string; round: number; actorId: string; note: string | null; createdAt: string }[];
   submissions: { id: number; round: number; body: string; submittedAt: string; attachments: Attachment[] }[];
   cancellationTarget: CancellationTarget | null;
+  sanction: SanctionResult | null;
 };
 type Page = { content: Explanation[]; page: { totalPages: number; totalElements: number } };
 type Popup = { type: 'create'; id: number } | { type: 'detail'; id: number };
@@ -155,6 +157,7 @@ function DetailPopup({ id, onClose, onChanged }: { id: number; onClose: () => vo
   const [evidenceError, setEvidenceError] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const [sanctionBusy, setSanctionBusy] = useState(false);
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
@@ -231,7 +234,7 @@ function DetailPopup({ id, onClose, onChanged }: { id: number; onClose: () => vo
 
   const canReview = detail?.explanation.status === 'EXPLANATION_SUBMITTED' && selectedRound === currentRound;
 
-  return <PopupDialog title={`소명 상세 · #${id}`} wide busy={busy} onClose={onClose}>
+  return <PopupDialog title={`소명 상세 · #${id}`} wide busy={busy || sanctionBusy} onClose={onClose}>
     {loadError ? <p className="explanation-placeholder detection-error" role="alert">{loadError}{' '}
       <button type="button" onClick={() => setRevision(value => value + 1)}>다시 조회</button></p>
       : !detail ? <p className="explanation-placeholder" role="status">소명 상세를 불러오는 중입니다.</p>
@@ -294,10 +297,20 @@ function DetailPopup({ id, onClose, onChanged }: { id: number; onClose: () => vo
                   {item.note && <p className="explanation-note">{item.note}</p>}
                 </li>)}</ul>
               </details>}
-              {detail.explanation.status === 'VIOLATION_CONFIRMED' && <CancellationReservationPicker
-                caseId={id} target={detail.cancellationTarget}
-                onSelected={cancellationTarget => setDetail(previous => previous && { ...previous, cancellationTarget })}
-                onReload={() => setRevision(value => value + 1)} />}
+              {detail.explanation.status === 'VIOLATION_CONFIRMED' && <>
+                {!detail.sanction && !sanctionBusy && <CancellationReservationPicker
+                  caseId={id} target={detail.cancellationTarget}
+                  onSelected={cancellationTarget => setDetail(previous => previous && { ...previous, cancellationTarget })}
+                  onReload={() => setRevision(value => value + 1)} />}
+                {detail.cancellationTarget && <TicketingSanctionPanel
+                  key={detail.cancellationTarget.reservationId}
+                  caseId={id}
+                  reservationId={detail.cancellationTarget.reservationId}
+                  result={detail.sanction}
+                  onResult={sanction => setDetail(previous => previous && { ...previous, sanction })}
+                  onBusy={setSanctionBusy}
+                  onReload={() => setRevision(value => value + 1)} />}
+              </>}
             </div>
             {error && <p className="explanation-action-error detection-error" role="alert">{error}{' '}
               <button type="button" onClick={() => { setError(''); setRevision(value => value + 1); }}>다시 조회</button></p>}
