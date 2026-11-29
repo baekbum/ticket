@@ -19,6 +19,7 @@ test('보호된 첨부 API는 multipart 제출과 바이너리 응답을 처리�
   const form = new FormData();
   form.append('submission', new Blob(['{"round":1,"body":"설명"}'], { type: 'application/json' }));
   const image = new Uint8Array([0, 255, 1]);
+
   const request = createAuthenticatedRequest({ storage: storage(), fetch: async (url, options) => {
     const headers = new Headers(options.headers);
     assert.equal(headers.get('Authorization'), 'Bearer old-access');
@@ -27,11 +28,13 @@ test('보호된 첨부 API는 multipart 제출과 바이너리 응답을 처리�
       assert.equal(options.body, form);
       return json({ status: 'EXPLANATION_SUBMITTED' });
     }
+
     return new Response(image, { headers: { 'Content-Type': 'image/png' } });
   }});
 
   assert.deepEqual(await request(endpoint + '/submissions', { method: 'POST', body: form }),
     { status: 'EXPLANATION_SUBMITTED' });
+
   const result = await request(endpoint + '/attachments/2', {}, 'blob');
   assert.deepEqual(new Uint8Array(await result.arrayBuffer()), image);
 });

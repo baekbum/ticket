@@ -36,30 +36,44 @@ public class TicketingExplanationController {
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size
     ) {
+
         return service.listMine(userId, page, size);
     }
 
     @GetMapping("/{id}")
     public MyDetail detailMine(@PathVariable long id, @AuthenticationPrincipal String userId) {
+
         return service.detailMine(id, userId);
     }
 
     @PostMapping(path = "/{id}/submissions", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public MyCase submit(@PathVariable long id, @AuthenticationPrincipal String userId,
-                         @Valid @RequestBody SubmissionRequest request) {
+    public MyCase submit(
+            @PathVariable long id,
+            @AuthenticationPrincipal String userId,
+            @Valid @RequestBody SubmissionRequest request
+    ) {
+
         return service.submit(id, userId, request, List.of());
     }
 
     @PostMapping(path = "/{id}/submissions", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public MyCase submitWithFiles(@PathVariable long id, @AuthenticationPrincipal String userId,
-                                  @Valid @RequestPart("submission") SubmissionRequest request,
-                                  @RequestPart(value = "files", required = false) List<MultipartFile> files) {
+    public MyCase submitWithFiles(
+            @PathVariable long id,
+            @AuthenticationPrincipal String userId,
+            @Valid @RequestPart("submission") SubmissionRequest request,
+            @RequestPart(value = "files", required = false) List<MultipartFile> files
+    ) {
+
         return service.submit(id, userId, request, files);
     }
 
     @GetMapping("/{id}/attachments/{attachmentId}")
-    public ResponseEntity<byte[]> attachment(@PathVariable long id, @PathVariable long attachmentId,
-                                              @AuthenticationPrincipal String userId) {
+    public ResponseEntity<byte[]> attachment(
+            @PathVariable long id,
+            @PathVariable long attachmentId,
+            @AuthenticationPrincipal String userId
+    ) {
+
         return TicketingExplanationAttachments.response(service.attachmentMine(id, attachmentId, userId));
     }
 }

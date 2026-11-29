@@ -328,7 +328,11 @@ export default function TicketingDetectionLogs({ initialUserId = '', initialSess
             </dl>}
           </section>
           {log.eventId > 0 && log.evidence?.test !== true && <div className="explanation-creation-entry">
-            <button type="button" className="detection-primary" onClick={() => onOpenExplanation(log.id)}>소명 생성 및 요청</button>
+            <button
+              type="button"
+              className="detection-primary"
+              onClick={() => onOpenExplanation(log.id)}
+            >소명 생성 및 요청</button>
           </div>}
         </>}
       </div>

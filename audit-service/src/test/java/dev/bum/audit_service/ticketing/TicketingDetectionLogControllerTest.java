@@ -2,9 +2,11 @@ package dev.bum.audit_service.ticketing;
 
 import dev.bum.audit_service.security.SecurityConfig;
 import dev.bum.audit_service.ticketing.explanation.TicketingExplanationController;
+import dev.bum.audit_service.ticketing.explanation.TicketingExplanationCancellationTargetService;
 import dev.bum.audit_service.ticketing.explanation.TicketingExplanationManagementController;
 import dev.bum.audit_service.ticketing.explanation.TicketingExplanationService;
 import dev.bum.audit_service.ticketing.explanation.TicketingExplanation.SubmissionRequest;
+import dev.bum.audit_service.ticketing.explanation.TicketingExplanation.SelectCancellationTarget;
 import dev.bum.common.feign.dto.CustomPageResponse;
 import dev.bum.common.jwt.JwtTokenProvider;
 import dev.bum.common.kafka.ticketing.TicketingDetectionType;
@@ -34,6 +36,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -50,6 +53,7 @@ class TicketingDetectionLogControllerTest {
     @MockitoBean TokenStateStore tokenStateStore;
     @MockitoBean TicketingDetectionLogPersistenceService persistenceService;
     @MockitoBean TicketingExplanationService explanations;
+    @MockitoBean TicketingExplanationCancellationTargetService cancellationTargets;
 
     @Test
     void admin_can_filter_and_receive_the_list_page() throws Exception {
@@ -109,28 +113,61 @@ class TicketingDetectionLogControllerTest {
 
     @Test
     void explanationManagementRejectsRegularUsersAndValidatesNotesForAdmins() throws Exception {
+
         authenticate("buyer", "ROLE_USER");
         authenticate("admin", "ROLE_ADMIN");
         String url = "/api/v1/manage/ticketing-explanations/from-detection/7";
+
         mvc.perform(post(url).header("Authorization", "Bearer buyer"))
                 .andExpect(status().isForbidden());
         mvc.perform(post(url).header("Authorization", "Bearer admin").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"note\":\"" + "a".repeat(2001) + "\"}"))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(explanations);
+
         mvc.perform(post(url).header("Authorization", "Bearer admin")).andExpect(status().isOk());
         verify(explanations).openFromDetection(7L, "admin", null);
     }
 
     @Test
     void explanationSubmissionUsesAuthenticatedOwner() throws Exception {
+
         authenticate("buyer", "ROLE_USER");
         String url = "/api/v1/ticketing-explanations/me/7/submissions";
+
         mvc.perform(post(url)).andExpect(status().isForbidden());
+
         mvc.perform(post(url).header("Authorization", "Bearer buyer").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"round\":1,\"body\":\"My explanation\",\"userId\":\"another-user\"}"))
                 .andExpect(status().isOk());
         verify(explanations).submit(7L, "buyer", new SubmissionRequest(1, "My explanation"), List.of());
+    }
+
+    @Test
+    void onlyAdminsCanQueryAndSelectCancellationTargets() throws Exception {
+
+        authenticate("buyer", "ROLE_USER");
+        authenticate("admin", "ROLE_ADMIN");
+        String url = "/api/v1/manage/ticketing-explanations/7";
+
+        mvc.perform(get(url + "/reservation-candidates").header("Authorization", "Bearer buyer"))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(url + "/cancellation-target").header("Authorization", "Bearer buyer")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"reservationId\":31}"))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(url + "/cancellation-target").header("Authorization", "Bearer admin")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"reservationId\":0}"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(cancellationTargets);
+
+        mvc.perform(get(url + "/reservation-candidates?page=1").header("Authorization", "Bearer admin"))
+                .andExpect(status().isOk());
+        mvc.perform(put(url + "/cancellation-target").header("Authorization", "Bearer admin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reservationId\":31,\"expectedReservationId\":29,\"actor\":\"buyer\"}"))
+                .andExpect(status().isOk());
+        verify(cancellationTargets).candidates(7L, 1, 10, "Bearer admin");
+        verify(cancellationTargets).select(7L, "admin", new SelectCancellationTarget(31L, 29L), "Bearer admin");
     }
 
     private void authenticate(String userId, String role) {

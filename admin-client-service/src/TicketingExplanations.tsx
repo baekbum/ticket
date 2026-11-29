@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { adminFetch } from './api';
+import CancellationReservationPicker, { type CancellationTarget } from './CancellationReservationPicker';
 import { detectionLabels, detectionLogEndpoint, type LogDetail } from './ticketingDetection';
 import './TicketingDetectionLogs.css';
 import './TicketingExplanations.css';
@@ -32,6 +33,7 @@ type Detail = {
   explanation: Explanation;
   history: { action: string; round: number; actorId: string; note: string | null; createdAt: string }[];
   submissions: { id: number; round: number; body: string; submittedAt: string; attachments: Attachment[] }[];
+  cancellationTarget: CancellationTarget | null;
 };
 type Page = { content: Explanation[]; page: { totalPages: number; totalElements: number } };
 type Popup = { type: 'create'; id: number } | { type: 'detail'; id: number };
@@ -41,10 +43,12 @@ const emptyFilters = { eventId: '', userId: '', status: '' };
 
 async function data<T>(path: string, request?: RequestInit): Promise<T> {
   const response = await adminFetch(path, request);
+
   if (!response.ok) {
     const error = await response.json().catch(() => null);
     throw new Error(error?.message || (response.status === 409 ? '소명 상태가 변경되었습니다. 다시 조회해주세요.' : '요청에 실패했습니다.'));
   }
+
   return response.json();
 }
 
@@ -57,6 +61,7 @@ function PopupDialog({ title, wide, busy, onClose, children }: {
   title: string; wide?: boolean; busy: boolean; onClose: () => void; children: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+
   useEffect(() => {
     const element = dialog.current;
     if (element && !element.open) element.showModal();
@@ -96,18 +101,23 @@ function CreatePopup({ logId, onCreated, onClose }: { logId: number; onCreated: 
   useEffect(() => {
     const controller = new AbortController();
     setError('');
+
     void data<LogDetail>(`${detectionLogEndpoint}/id/${logId}`, { signal: controller.signal })
       .then(result => { if (!controller.signal.aborted) setLog(result); })
       .catch(failure => { if (!controller.signal.aborted) setError(message(failure)); });
+
     return () => controller.abort();
   }, [logId, revision]);
 
   const eligible = log && log.eventId > 0 && log.evidence?.test !== true;
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!eligible || busy) return;
+
     setBusy(true);
     setError('');
+
     try {
       const result = await data<Explanation>(`${endpoint}/from-detection/${logId}`, method({ note: note.trim() }));
       onCreated(result.id);
@@ -153,26 +163,33 @@ function DetailPopup({ id, onClose, onChanged }: { id: number; onClose: () => vo
     setLog(null);
     setLoadError('');
     setEvidenceError('');
+
     const options = { signal: controller.signal };
     void data<Detail>(`${endpoint}/${id}`, options).then(result => {
       if (controller.signal.aborted) return;
+
       setDetail(result);
       setRound(null);
+
       void data<LogDetail>(`${detectionLogEndpoint}/id/${result.explanation.detectionLogId}`, options)
         .then(evidence => { if (!controller.signal.aborted) setLog(evidence); })
         .catch(() => { if (!controller.signal.aborted) setEvidenceError('탐지 근거를 불러오지 못했습니다.'); });
     }).catch(failure => { if (!controller.signal.aborted) setLoadError(message(failure)); });
+
     return () => controller.abort();
   }, [id, revision]);
 
   async function review(decision: Decision) {
     if (!detail || busy || (decision !== 'ACCEPT' && !note.trim())) return;
+
     setBusy(true);
     setError('');
+
     try {
       await data<Explanation>(`${endpoint}/${id}/review`, method({
         decision, round: detail.explanation.currentRound, note: note.trim(),
       }));
+
       setNote('');
       setRevision(value => value + 1);
       onChanged();
@@ -187,11 +204,13 @@ function DetailPopup({ id, onClose, onChanged }: { id: number; onClose: () => vo
     try {
       const response = await adminFetch(`${endpoint}/${id}/attachments/${file.id}`);
       if (!response.ok) throw new Error('첨부 파일을 다운로드하지 못했습니다.');
+
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement('a');
       link.href = url;
       link.download = file.originalName;
       link.click();
+
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (failure) {
       setError(message(failure));
@@ -201,11 +220,15 @@ function DetailPopup({ id, onClose, onChanged }: { id: number; onClose: () => vo
   const currentRound = detail?.explanation.currentRound;
   const selectedRound = round ?? currentRound;
   const rounds = detail ? [...new Set([
-    detail.explanation.currentRound, ...detail.history.map(item => item.round), ...detail.submissions.map(item => item.round),
+    detail.explanation.currentRound,
+    ...detail.history.map(item => item.round),
+    ...detail.submissions.map(item => item.round),
   ])].sort((a, b) => b - a) : [];
+
   const submission = detail?.submissions.find(item => item.round === selectedRound);
   const history = detail?.history.filter(item => item.round === selectedRound) ?? [];
   const request = history.find(item => item.action === 'REQUEST' || item.action === 'REQUEST_AGAIN');
+
   const canReview = detail?.explanation.status === 'EXPLANATION_SUBMITTED' && selectedRound === currentRound;
 
   return <PopupDialog title={`소명 상세 · #${id}`} wide busy={busy} onClose={onClose}>
@@ -271,6 +294,10 @@ function DetailPopup({ id, onClose, onChanged }: { id: number; onClose: () => vo
                   {item.note && <p className="explanation-note">{item.note}</p>}
                 </li>)}</ul>
               </details>}
+              {detail.explanation.status === 'VIOLATION_CONFIRMED' && <CancellationReservationPicker
+                caseId={id} target={detail.cancellationTarget}
+                onSelected={cancellationTarget => setDetail(previous => previous && { ...previous, cancellationTarget })}
+                onReload={() => setRevision(value => value + 1)} />}
             </div>
             {error && <p className="explanation-action-error detection-error" role="alert">{error}{' '}
               <button type="button" onClick={() => { setError(''); setRevision(value => value + 1); }}>다시 조회</button></p>}
@@ -308,13 +335,16 @@ export default function TicketingExplanations({ initialId, initialLogId, onClear
     const controller = new AbortController();
     setList(null);
     setError('');
+
     const query = new URLSearchParams({ page: String(search.page), size: '20' });
     if (search.eventId) query.set('eventId', search.eventId);
     if (search.userId) query.set('userId', search.userId);
     if (search.status) query.set('status', search.status);
+
     void data<Page>(`${endpoint}?${query}`, { signal: controller.signal })
       .then(result => { if (!controller.signal.aborted) setList(result); })
       .catch(failure => { if (!controller.signal.aborted) setError(message(failure)); });
+
     return () => controller.abort();
   }, [search, revision]);
 
@@ -339,6 +369,7 @@ export default function TicketingExplanations({ initialId, initialLogId, onClear
   }
 
   const totalPages = Math.max(list?.page.totalPages ?? 0, 1);
+
   return <section className="detection-logs explanation-dashboard">
     <header className="detection-header"><h1>티켓팅 소명 관리</h1></header>
     <form className="detection-filters" onSubmit={searchList}>

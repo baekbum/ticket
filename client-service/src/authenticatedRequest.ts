@@ -157,6 +157,7 @@ export function createAuthenticatedRequest(deps: Dependencies) {
 
     const send = (token: string | null) => {
       const headers = new Headers(options.headers);
+
       if (!(options.body instanceof FormData) && !headers.has('Content-Type')) {
         headers.set('Content-Type', 'application/json');
       }
@@ -187,7 +188,9 @@ export function createAuthenticatedRequest(deps: Dependencies) {
 
     if (!response.ok) return responseError(response);
     if (response.status === 204) return undefined as T;
+
     if (responseType === 'blob') return await response.blob() as T;
+
     const text = await response.text();
     return text ? JSON.parse(text) as T : undefined as T;
   };

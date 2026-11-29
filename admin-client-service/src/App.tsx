@@ -436,14 +436,18 @@ function Dashboard({ user, onLogout, dark, onToggleTheme }: { user: AdminUser; o
           : menu === 'virtualAccountReconciliation'
           ? <VirtualAccountReconciliation />
           : menu === 'ticketingDetectionLogs'
-          ? <TicketingDetectionLogs key={`${detectionUserId}:${detectionSessionKeyHash ?? ''}`}
-              initialUserId={detectionUserId} initialSessionKeyHash={detectionSessionKeyHash}
-              onOpenExplanation={id => chooseMenu('ticketingExplanations', { detectionLogId: id })} />
+          ? <TicketingDetectionLogs
+              key={`${detectionUserId}:${detectionSessionKeyHash ?? ''}`}
+              initialUserId={detectionUserId}
+              initialSessionKeyHash={detectionSessionKeyHash}
+              onOpenExplanation={id => chooseMenu('ticketingExplanations', { detectionLogId: id })}
+            />
           : menu === 'ticketingExplanations'
           ? <TicketingExplanations
               initialId={typeof menuContext.explanationId === 'number' ? menuContext.explanationId : null}
               initialLogId={typeof menuContext.detectionLogId === 'number' ? menuContext.detectionLogId : null}
-              onClearInitialPopup={() => setMenuContext({})} />
+              onClearInitialPopup={() => setMenuContext({})}
+            />
           : <iframe ref={mainFrameRef} key={`${menu}:${JSON.stringify(menuContext)}`} title={activeItem?.label || menu} src={`/admin/legacy/fragments/${menu}.html?${new URLSearchParams({ context: JSON.stringify(menuContext) })}`} />}
         {embeds.length > 0 && <div className="embed-layer">
           {embeds.map(embed => {

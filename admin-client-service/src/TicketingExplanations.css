@@ -129,6 +129,28 @@
 .explanation-review-actions { justify-content: space-between; gap: 8px 14px; margin-top: 10px; }
 .explanation-review-actions > span { font-size: 12px; }
 
+.explanation-reservation-picker { margin-top: 14px; padding: 14px; border: 1px solid var(--admin-line); border-radius: 10px; }
+.explanation-reservation-picker h4 { margin: 0 0 10px; font-size: 14px; }
+.explanation-reservation-target {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px;
+  margin-bottom: 10px; padding: 9px 11px; border-radius: 8px; background: var(--admin-soft);
+}
+.explanation-reservation-picker :is(legend, small, .explanation-reservation-target span) { color: var(--admin-muted); font-size: 12px; }
+.explanation-reservation-picker fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.explanation-reservation-picker legend { margin-bottom: 7px; padding: 0; }
+.explanation-reservation-table-wrap { overflow: auto; border: 1px solid var(--admin-line); border-radius: 8px; }
+.explanation-reservation-table { width: 100%; min-width: 440px; border-collapse: collapse; text-align: left; }
+.explanation-reservation-table :is(th, td) { padding: 8px 10px; white-space: nowrap; }
+.explanation-reservation-table th { background: var(--admin-soft); color: var(--admin-muted); font-size: 12px; }
+.explanation-reservation-table td { border-top: 1px solid var(--admin-line); }
+.explanation-reservation-table td:first-child { width: 1%; text-align: center; }
+.explanation-reservation-table input { accent-color: var(--admin-green); }
+.explanation-reservation-table small { display: block; margin-top: 3px; }
+.explanation-reservation-table .is-selected { background: var(--admin-soft); }
+.explanation-reservation-picker nav { margin-top: 8px; }
+.explanation-reservation-actions { justify-content: flex-end; margin-top: 10px; }
+.explanation-reservation-actions [role='status'] { color: var(--admin-green); }
+
 @media (max-width: 660px) {
   .explanation-modal-wide .explanation-modal-frame { max-height: none; }
   .explanation-modal-header, .explanation-modal-overview, .explanation-round-body, .explanation-review, .explanation-create {

@@ -8,9 +8,12 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.Optional;
 
 interface TicketingExplanationRepository extends JpaRepository<TicketingExplanationEntity, Long>,
@@ -19,6 +22,10 @@ interface TicketingExplanationRepository extends JpaRepository<TicketingExplanat
     @Override
     @EntityGraph(attributePaths = "detectionLog")
     Page<TicketingExplanationEntity> findAll(Specification<TicketingExplanationEntity> spec, Pageable pageable);
+
+    @Override
+    @EntityGraph(attributePaths = "detectionLog")
+    Optional<TicketingExplanationEntity> findById(Long id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<TicketingExplanationEntity> findByDetectionLogId(long detectionLogId);
@@ -38,4 +45,22 @@ interface TicketingExplanationRepository extends JpaRepository<TicketingExplanat
 
     @EntityGraph(attributePaths = "detectionLog")
     Optional<TicketingExplanationEntity> findByIdAndDetectionLogUserIdAndExplanationRequestedAtIsNotNull(long id, String userId);
+
+    @Modifying
+    @Transactional
+    @Query("""
+            update TicketingExplanationEntity c
+            set c.cancellationReservationId = :reservationId,
+                c.cancellationTargetSelectedBy = :actor, c.cancellationTargetSelectedAt = :selectedAt
+            where c.id = :id and c.status = :status
+                and coalesce(c.cancellationReservationId, 0) = :expectedReservationId
+            """)
+    int updateCancellationTarget(
+            @Param("id") long id,
+            @Param("status") TicketingExplanation.Status status,
+            @Param("reservationId") long reservationId,
+            @Param("expectedReservationId") long expectedReservationId,
+            @Param("actor") String actor,
+            @Param("selectedAt") Instant selectedAt
+    );
 }

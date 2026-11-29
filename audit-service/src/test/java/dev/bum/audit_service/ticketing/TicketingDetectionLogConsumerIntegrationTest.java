@@ -1,7 +1,11 @@
 package dev.bum.audit_service.ticketing;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpServer;
 import dev.bum.audit_service.config.KafkaConsumerConfig;
 import dev.bum.audit_service.kafka.TicketingDetectionLogConsumer;
+import dev.bum.audit_service.ticketing.explanation.TicketingExplanationCancellationTargetService;
 import dev.bum.audit_service.ticketing.explanation.TicketingExplanationService;
 import dev.bum.common.feign.dto.CustomPageResponse;
 import dev.bum.common.kafka.dlt.KafkaDltSlackNotifier;
@@ -10,6 +14,8 @@ import dev.bum.common.kafka.ticketing.TicketingDetectionType;
 import dev.bum.common.service.audit.dto.TicketingDetectionLogCondRequest;
 import dev.bum.common.service.audit.dto.TicketingDetectionLogDetailResponse;
 import dev.bum.common.service.audit.dto.TicketingDetectionLogListResponse;
+import dev.bum.common.service.ticket.reservation.dto.ReservationResponse;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,6 +26,7 @@ import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
 import org.springframework.boot.autoconfigure.jdbc.JdbcTemplateAutoConfiguration;
 import org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration;
 import org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration;
+import org.springframework.boot.autoconfigure.web.client.RestClientAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
@@ -45,12 +52,19 @@ import java.time.ZoneOffset;
 import java.util.Map;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.net.InetSocketAddress;
 import javax.imageio.ImageIO;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -74,6 +88,11 @@ import static dev.bum.audit_service.ticketing.explanation.TicketingExplanation.*
 @EnabledIfEnvironmentVariable(named = "TICKETING_DETECTION_TEST_POSTGRES_PORT", matches = "\\d+")
 class TicketingDetectionLogConsumerIntegrationTest {
 
+    private static final ObjectMapper RESERVATION_JSON = new ObjectMapper();
+    private static final Map<Long, ReservationResponse> RESERVATIONS = new ConcurrentHashMap<>();
+    private static final AtomicReference<String> RESERVATION_SEARCH = new AtomicReference<>();
+    private static HttpServer ticketService;
+
     @Configuration
     @EnableTransactionManagement
     @EntityScan(basePackageClasses = TicketingDetectionLogEntity.class)
@@ -81,7 +100,8 @@ class TicketingDetectionLogConsumerIntegrationTest {
     @ComponentScan(basePackageClasses = TicketingExplanationService.class,
             excludeFilters = @ComponentScan.Filter(org.springframework.stereotype.Controller.class))
     @ImportAutoConfiguration({DataSourceAutoConfiguration.class, HibernateJpaAutoConfiguration.class,
-            JdbcTemplateAutoConfiguration.class, JacksonAutoConfiguration.class, KafkaAutoConfiguration.class})
+            JdbcTemplateAutoConfiguration.class, JacksonAutoConfiguration.class, KafkaAutoConfiguration.class,
+            RestClientAutoConfiguration.class})
     @Import({KafkaConsumerConfig.class, TicketingDetectionLogConsumer.class, TicketingDetectionLogPersistenceService.class})
     static class Config {
         @Bean
@@ -91,15 +111,58 @@ class TicketingDetectionLogConsumerIntegrationTest {
     }
 
     @DynamicPropertySource
-    static void postgres(DynamicPropertyRegistry registry) {
+    static void dependencies(DynamicPropertyRegistry registry) throws IOException {
+
         int port = Integer.parseInt(System.getenv("TICKETING_DETECTION_TEST_POSTGRES_PORT"));
         registry.add("spring.datasource.url", () -> "jdbc:postgresql://127.0.0.1:" + port + "/ticketing_detection_test");
+
+        ticketService = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        ticketService.createContext("/api/v1/manage/reservation/select", exchange -> {
+            try (exchange) {
+                if (!"Bearer admin-token".equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
+                    exchange.sendResponseHeaders(401, -1);
+                    return;
+                }
+
+                String path = exchange.getRequestURI().getPath();
+                Object result;
+                if (path.endsWith("/select")) {
+                    JsonNode conditions = RESERVATION_JSON.readTree(exchange.getRequestBody());
+                    RESERVATION_SEARCH.set(conditions.toString());
+                    List<ReservationResponse> found = RESERVATIONS.values().stream()
+                            .filter(item -> item.getEventId() == conditions.path("eventId").asLong()
+                                    && item.getUserId().equals(conditions.path("userId").asText()))
+                            .toList();
+                    result = CustomPageResponse.of(found, 10, 0, found.size(), 1);
+                } else {
+                    result = RESERVATIONS.get(Long.parseLong(path.substring(path.lastIndexOf('/') + 1)));
+                }
+
+                if (result == null) {
+                    exchange.sendResponseHeaders(404, -1);
+                    return;
+                }
+
+                byte[] body = RESERVATION_JSON.writeValueAsBytes(result);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, body.length);
+                exchange.getResponseBody().write(body);
+            }
+        });
+        ticketService.start();
+        registry.add("app.ticketing-explanation.ticket-url", () -> "http://127.0.0.1:" + ticketService.getAddress().getPort());
+    }
+
+    @AfterAll
+    static void stopTicketService() {
+        if (ticketService != null) ticketService.stop(0);
     }
 
     @Autowired KafkaTemplate<Object, Object> kafkaTemplate;
     @Autowired JdbcTemplate jdbc;
     @Autowired TicketingDetectionLogPersistenceService persistenceService;
     @Autowired TicketingExplanationService explanations;
+    @Autowired TicketingExplanationCancellationTargetService cancellationTargets;
 
     @Test
     void repeatedDeliveryKeepsTheOriginalLogAndOtherDetectionTypesAreRecorded() throws Exception {
@@ -185,9 +248,9 @@ class TicketingDetectionLogConsumerIntegrationTest {
     @Test
     void administratorsOpenOneExplanationPerLogAndReviewEachSubmission() throws Exception {
         String owner = UUID.randomUUID().toString();
-        var type = TicketingDetectionType.CAPTCHA_ATTEMPT_LIMIT_REACHED;
+        TicketingDetectionType type = TicketingDetectionType.CAPTCHA_ATTEMPT_LIMIT_REACHED;
         Instant first = Instant.parse("2026-11-24T12:34:56Z");
-        var initial = detection(owner, type, first, null, Map.of("attempts", 5));
+        TicketingDetectionLogEvent initial = detection(owner, type, first, null, Map.of("attempts", 5));
         persistenceService.save(initial);
         persistenceService.save(initial);
         assertThat(explanations.list(101L, owner, null, 0, 20).getContent()).isEmpty();
@@ -202,16 +265,16 @@ class TicketingDetectionLogConsumerIntegrationTest {
         assertThatThrownBy(() -> explanations.submit(caseId, "another-user", new SubmissionRequest(1, "Other"), List.of()))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
-        var image = new ByteArrayOutputStream();
+        ByteArrayOutputStream image = new ByteArrayOutputStream();
         ImageIO.write(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB), "png", image);
         byte[] screenshot = image.toByteArray();
-        var invalid = new MockMultipartFile("files", "invalid.png", "image/png", new byte[]{1, 2, 3});
+        MockMultipartFile invalid = new MockMultipartFile("files", "invalid.png", "image/png", new byte[]{1, 2, 3});
         assertThatThrownBy(() -> explanations.submit(caseId, owner, new SubmissionRequest(1, "Invalid evidence"), List.of(invalid)))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
-        var file = new MockMultipartFile("files", "screenshot.png", "image/png", screenshot);
+        MockMultipartFile file = new MockMultipartFile("files", "screenshot.png", "image/png", screenshot);
         explanations.submit(caseId, owner, new SubmissionRequest(1, "First explanation"), List.of(file));
-        var attachment = explanations.detail(caseId).submissions().getFirst().attachments().getFirst();
+        Attachment attachment = explanations.detail(caseId).submissions().getFirst().attachments().getFirst();
         assertThat(attachment.originalName()).isEqualTo("screenshot.png");
         assertThat(explanations.attachmentMine(caseId, attachment.id(), owner).content()).isEqualTo(screenshot);
         assertThatThrownBy(() -> explanations.attachmentMine(caseId, attachment.id(), "another-user"))
@@ -243,7 +306,7 @@ class TicketingDetectionLogConsumerIntegrationTest {
     @Test
     void filtersTestLogsAndSerializesConcurrentSubmissions() throws Exception {
         String owner = UUID.randomUUID().toString();
-        var type = TicketingDetectionType.PREPARE_TOO_FAST;
+        TicketingDetectionType type = TicketingDetectionType.PREPARE_TOO_FAST;
         Instant occurredAt = Instant.parse("2026-11-24T13:00:00Z");
         persistenceService.save(detection(owner, type, occurredAt, null, Map.of("test", true)));
         assertThat(explanations.list(null, owner, null, 0, 20).getContent()).isEmpty();
@@ -253,9 +316,9 @@ class TicketingDetectionLogConsumerIntegrationTest {
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
 
         long id = explanations.openFromDetection(insertLog(101L, owner, type, occurredAt), "admin", new Note("Explain")).id();
-        var start = new CyclicBarrier(2);
-        try (var executor = Executors.newFixedThreadPool(2)) {
-            var submit = (java.util.concurrent.Callable<Integer>) () -> {
+        CyclicBarrier start = new CyclicBarrier(2);
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Callable<Integer> submit = () -> {
                 start.await(5, TimeUnit.SECONDS);
                 try {
                     explanations.submit(id, owner, new SubmissionRequest(1, "My explanation"), List.of());
@@ -264,14 +327,79 @@ class TicketingDetectionLogConsumerIntegrationTest {
                     return e.getStatusCode().value();
                 }
             };
-            var first = executor.submit(submit);
-            var second = executor.submit(submit);
+            Future<Integer> first = executor.submit(submit);
+            Future<Integer> second = executor.submit(submit);
             assertThat(java.util.List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)))
                     .containsExactlyInAnyOrder(200, 409);
         }
         assertThat(explanations.detail(id).submissions()).hasSize(1);
         assertThat(explanations.review(id, "admin", new Review(Decision.REJECT, 1, "Reason")).status())
                 .isEqualTo(Status.VIOLATION_CONFIRMED);
+    }
+
+    @Test
+    void cancellationTargetsUseTheDetectedUserAndEventAndRejectStaleSelections() throws Exception {
+
+        String owner = UUID.randomUUID().toString();
+        String token = "Bearer admin-token";
+        long log = insertLog(101L, owner, TicketingDetectionType.PREPARE_TOO_FAST, Instant.parse("2026-11-24T13:00:00Z"));
+        long id = explanations.openFromDetection(log, "admin", null).id();
+
+        assertThatThrownBy(() -> cancellationTargets.candidates(id, 0, 10, token))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+
+        explanations.submit(id, owner, new SubmissionRequest(1, "Explanation"), List.of());
+        explanations.review(id, "admin", new Review(Decision.REJECT, 1, "Reason"));
+
+        reservation(301L, 101L, owner, "PAID");
+        reservation(302L, 101L, owner, "CANCELLED");
+        reservation(303L, 101L, "another-user", "PAID");
+        reservation(304L, 102L, owner, "PAID");
+        reservation(305L, 101L, owner, "PENDING_PAYMENT");
+
+        assertThat(cancellationTargets.candidates(id, 0, 10, token).getContent())
+                .extracting(ReservationCandidate::reservationId, ReservationCandidate::selectable)
+                .containsExactlyInAnyOrder(org.assertj.core.groups.Tuple.tuple(301L, true),
+                        org.assertj.core.groups.Tuple.tuple(302L, false), org.assertj.core.groups.Tuple.tuple(305L, true));
+        JsonNode search = RESERVATION_JSON.readTree(RESERVATION_SEARCH.get());
+        assertThat(search.path("userId").asText()).isEqualTo(owner);
+        assertThat(search.path("eventId").asLong()).isEqualTo(101L);
+
+        for (long other : List.of(303L, 304L)) {
+            assertThatThrownBy(() -> cancellationTargets.select(id, "admin", new SelectCancellationTarget(other, null), token))
+                    .isInstanceOfSatisfying(ResponseStatusException.class,
+                            error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        }
+        assertThatThrownBy(() -> cancellationTargets.select(id, "admin", new SelectCancellationTarget(302L, null), token))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        assertThat(explanations.detail(id).cancellationTarget()).isNull();
+
+        CancellationTarget selected = cancellationTargets.select(id, "admin", new SelectCancellationTarget(301L, null), token);
+        assertThat(selected.reservationId()).isEqualTo(301L);
+        assertThat(cancellationTargets.select(id, "admin", new SelectCancellationTarget(301L, null), token).selectedBy())
+                .isEqualTo("admin");
+
+        assertThatThrownBy(() -> cancellationTargets.select(id, "second", new SelectCancellationTarget(305L, null), token))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        cancellationTargets.select(id, "second", new SelectCancellationTarget(305L, 301L), token);
+        assertThat(explanations.detail(id).cancellationTarget()).satisfies(target -> {
+            assertThat(target.reservationId()).isEqualTo(305L);
+            assertThat(target.selectedBy()).isEqualTo("second");
+            assertThat(target.selectedAt()).isNotNull();
+        });
+    }
+
+    private void reservation(long id, long eventId, String userId, String status) {
+
+        RESERVATIONS.put(id, ReservationResponse.builder()
+                .reservationId(id)
+                .eventId(eventId)
+                .userId(userId)
+                .status(status)
+                .build());
     }
 
     private long insertLog(Long eventId, String userId, TicketingDetectionType type, Instant occurredAt) {

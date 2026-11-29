@@ -83,6 +83,7 @@ function ExplanationDialog({ row, event, request, onClose, onSubmitted }: {
   const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
+
   const [body, setBody] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [fileError, setFileError] = useState('');
@@ -99,31 +100,40 @@ function ExplanationDialog({ row, event, request, onClose, onSubmitted }: {
   useEffect(() => {
     const controller = new AbortController();
     setLoadError('');
+
     void request<Detail>(`${endpoint}/${row.id}`, { signal: controller.signal })
       .then(result => { if (!controller.signal.aborted) setDetail(result); })
       .catch(failure => { if (!controller.signal.aborted) setLoadError(message(failure)); });
+
     return () => controller.abort();
   }, [request, row.id, revision]);
 
   const current = detail?.explanation ?? row;
   const activeRound = selectedRound ?? current.currentRound;
+
   const history = detail?.history.filter(item => item.round === activeRound) ?? [];
   const prompt = history.find(item => item.action === 'REQUEST' || item.action === 'REQUEST_AGAIN');
   const decisions = history.filter(item => item.action === 'ACCEPT' || item.action === 'REJECT');
   const submission = detail?.submissions.find(item => item.round === activeRound);
+
   const rounds = detail ? [...new Set([
-    current.currentRound, ...detail.history.map(item => item.round), ...detail.submissions.map(item => item.round),
+    current.currentRound,
+    ...detail.history.map(item => item.round),
+    ...detail.submissions.map(item => item.round),
   ])].sort((first, second) => second - first) : [];
+
   const canSubmit = Boolean(detail) && activeRound === current.currentRound
     && (current.status === 'EXPLANATION_REQUESTED' || current.status === 'REEXPLANATION_REQUESTED');
 
   function addFiles(event: ChangeEvent<HTMLInputElement>) {
     const next = [...files, ...Array.from(event.currentTarget.files ?? [])];
     event.currentTarget.value = '';
+
     if (next.length > maxFiles || next.some(file => file.size > maxFileSize || file.size === 0)) {
       setFileError('스크린샷은 장당 3MB 이하로 최대 3장 첨부할 수 있습니다.');
       return;
     }
+
     setFileError('');
     setFiles(next);
   }
@@ -131,14 +141,18 @@ function ExplanationDialog({ row, event, request, onClose, onSubmitted }: {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canSubmit || !body.trim() || busy) return;
+
     setBusy(true);
     setError('');
+
     const form = new FormData();
     form.append('submission', new Blob([JSON.stringify({ round: activeRound, body: body.trim() })], { type: 'application/json' }));
     files.forEach(file => form.append('files', file));
+
     try {
       const updated = await request<Row>(`${endpoint}/${row.id}/submissions`, { method: 'POST', body: form });
       onSubmitted(updated);
+
       setDetail(null);
       setSelectedRound(null);
       setBody('');
@@ -154,13 +168,16 @@ function ExplanationDialog({ row, event, request, onClose, onSubmitted }: {
 
   async function download(file: Attachment) {
     setError('');
+
     try {
       const blob = await request<Blob>(`${endpoint}/${row.id}/attachments/${file.id}`, {}, 'blob');
+
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
       link.download = file.originalName;
       link.click();
+
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (failure) {
       setError(message(failure));
@@ -273,10 +290,13 @@ export default function MyTicketExplanations({ request }: { request: Request }) 
     const options = { signal: controller.signal };
     setList(null);
     setError('');
+
     void request<Page>(`${endpoint}?page=${page}&size=9`, options)
       .then(result => {
         if (controller.signal.aborted) return;
+
         setList(result);
+
         const ids = new Set(result.content.map(item => item.eventId));
         for (const id of ids) {
           void request<EventInfo>(`/ticket/api/v1/event/select/id/${id}`, options)
@@ -285,10 +305,12 @@ export default function MyTicketExplanations({ request }: { request: Request }) 
         }
       })
       .catch(failure => { if (!controller.signal.aborted) setError(message(failure)); });
+
     return () => controller.abort();
   }, [page, request, revision]);
 
   const selectedRow = list?.content.find(item => item.id === selected);
+
   return <section className="my-explanations" aria-labelledby="my-explanations-heading">
     <h2 id="my-explanations-heading">소명 내역</h2>
     {error ? <div className="my-ticket-state" role="alert"><p>{error}</p>

@@ -37,8 +37,10 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health", "/actuator/prometheus").permitAll()
                         .requestMatchers("/api/*/login-log/me").hasAnyRole(ROLE_ADMIN, ROLE_USER)
-                        .requestMatchers("/api/v1/ticketing-explanations/me", "/api/v1/ticketing-explanations/me/**")
-                        .hasAnyRole(ROLE_ADMIN, ROLE_USER)
+                        .requestMatchers(
+                                "/api/v1/ticketing-explanations/me",
+                                "/api/v1/ticketing-explanations/me/**"
+                        ).hasAnyRole(ROLE_ADMIN, ROLE_USER)
                         .anyRequest().hasRole(ROLE_ADMIN)
                 );
 

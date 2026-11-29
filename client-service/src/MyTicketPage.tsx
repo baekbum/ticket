@@ -76,6 +76,7 @@ export default function MyTicketPage({ request, onWithdrawn, onPasswordChanged }
 
   useEffect(() => {
     if (tab === 'explanation') return;
+
     const controller = new AbortController();
     setLoading(true);
     setError('');
@@ -111,8 +112,12 @@ export default function MyTicketPage({ request, onWithdrawn, onPasswordChanged }
     {passwordOpen && <ChangePasswordDialog request={request} onClose={() => setPasswordOpen(false)} onPasswordChanged={onPasswordChanged} />}
     <div className="my-ticket-title"><h1>마이티켓</h1></div>
     <nav className="my-ticket-tabs" aria-label="마이티켓 메뉴">
-      {([{ key: 'home', label: '마이티켓 홈' }, { key: 'reservation', label: '예매/취소 내역' },
-        { key: 'coupon', label: '할인 쿠폰' }, { key: 'explanation', label: '소명 내역' }] as const).map((item) =>
+      {([
+        { key: 'home', label: '마이티켓 홈' },
+        { key: 'reservation', label: '예매/취소 내역' },
+        { key: 'coupon', label: '할인 쿠폰' },
+        { key: 'explanation', label: '소명 내역' }
+      ] as const).map((item) =>
         <button type="button" key={item.key} className={tab === item.key ? 'active-my-ticket-tab' : ''}
           aria-current={tab === item.key ? 'page' : undefined} onClick={() => changeTab(item.key)}>{item.label}</button>)}
     </nav>

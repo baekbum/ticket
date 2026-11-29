@@ -92,6 +92,9 @@ CREATE TABLE IF NOT EXISTS ticketing_explanation (
     reviewed_by VARCHAR(50),
     reviewed_at TIMESTAMPTZ,
     review_note TEXT,
+    cancellation_reservation_id BIGINT,
+    cancellation_target_selected_by VARCHAR(50),
+    cancellation_target_selected_at TIMESTAMPTZ,
     current_round INTEGER NOT NULL DEFAULT 0 CHECK (current_round >= 0),
     CONSTRAINT chk_ticketing_explanation_status CHECK (status IN (
         'PENDING_REVIEW', 'DISMISSED', 'EXPLANATION_REQUESTED', 'EXPLANATION_SUBMITTED',
