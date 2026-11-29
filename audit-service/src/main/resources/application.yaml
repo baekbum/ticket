@@ -2,6 +2,10 @@ server:
   port: 8084
 
 spring:
+  servlet:
+    multipart:
+      max-file-size: 3MB
+      max-request-size: 10MB
   data:
     redis:
       host: ${TOKEN_STATE_REDIS_HOST:localhost}

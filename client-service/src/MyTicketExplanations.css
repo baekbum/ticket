@@ -1,0 +1,14 @@
+.my-explanation-list { display: grid; gap: 8px; list-style: none; padding: 0; }
+.my-explanation-list button { display: grid; text-align: left; gap: 5px; width: 100%; padding: 12px; background: var(--live-paper); border: 1px solid var(--live-line); border-radius: 6px; }
+.my-explanation-list button[aria-current] { border-color: var(--live-green); }
+.my-explanation-list span { color: var(--live-muted); }
+.my-explanation-actions { display: flex; align-items: center; gap: 10px; }
+.my-explanation-detail { border-top: 1px solid var(--live-line); margin-top: 20px; padding: 16px 0; }
+.my-explanation-detail h3 { margin: 0 0 8px; }
+.my-explanation-history li { margin: 10px 0; }
+.my-explanation-history p, .my-explanation-submission p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.my-explanation-submission { border-top: 1px solid var(--live-line); padding: 8px 0 12px; }
+.my-explanation-form { display: grid; gap: 12px; padding-top: 12px; }
+.my-explanation-form label { display: grid; gap: 6px; }
+.my-explanation-form textarea { width: 100%; padding: 10px; resize: vertical; box-sizing: border-box; font: inherit; }
+.my-explanation-form > button { justify-self: start; }

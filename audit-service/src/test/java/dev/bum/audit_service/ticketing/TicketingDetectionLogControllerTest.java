@@ -1,6 +1,10 @@
 package dev.bum.audit_service.ticketing;
 
 import dev.bum.audit_service.security.SecurityConfig;
+import dev.bum.audit_service.ticketing.explanation.TicketingExplanationController;
+import dev.bum.audit_service.ticketing.explanation.TicketingExplanationManagementController;
+import dev.bum.audit_service.ticketing.explanation.TicketingExplanationService;
+import dev.bum.audit_service.ticketing.explanation.TicketingExplanation.SubmissionRequest;
 import dev.bum.common.feign.dto.CustomPageResponse;
 import dev.bum.common.jwt.JwtTokenProvider;
 import dev.bum.common.kafka.ticketing.TicketingDetectionType;
@@ -26,13 +30,15 @@ import java.util.List;
 import java.util.Map;
 
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(TicketingDetectionLogController.class)
+@WebMvcTest({TicketingDetectionLogController.class, TicketingExplanationController.class,
+        TicketingExplanationManagementController.class})
 @Import(SecurityConfig.class)
 class TicketingDetectionLogControllerTest {
 
@@ -43,6 +49,7 @@ class TicketingDetectionLogControllerTest {
     @MockitoBean JwtTokenProvider jwtTokenProvider;
     @MockitoBean TokenStateStore tokenStateStore;
     @MockitoBean TicketingDetectionLogPersistenceService persistenceService;
+    @MockitoBean TicketingExplanationService explanations;
 
     @Test
     void admin_can_filter_and_receive_the_list_page() throws Exception {
@@ -98,6 +105,32 @@ class TicketingDetectionLogControllerTest {
         mvc.perform(get(DETAIL_URL, 7L).header("Authorization", "Bearer buyer")).andExpect(status().isForbidden());
 
         verifyNoInteractions(persistenceService);
+    }
+
+    @Test
+    void explanationManagementRejectsRegularUsersAndValidatesNotesForAdmins() throws Exception {
+        authenticate("buyer", "ROLE_USER");
+        authenticate("admin", "ROLE_ADMIN");
+        String url = "/api/v1/manage/ticketing-explanations/from-detection/7";
+        mvc.perform(post(url).header("Authorization", "Bearer buyer"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post(url).header("Authorization", "Bearer admin").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"note\":\"" + "a".repeat(2001) + "\"}"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(explanations);
+        mvc.perform(post(url).header("Authorization", "Bearer admin")).andExpect(status().isOk());
+        verify(explanations).openFromDetection(7L, "admin", null);
+    }
+
+    @Test
+    void explanationSubmissionUsesAuthenticatedOwner() throws Exception {
+        authenticate("buyer", "ROLE_USER");
+        String url = "/api/v1/ticketing-explanations/me/7/submissions";
+        mvc.perform(post(url)).andExpect(status().isForbidden());
+        mvc.perform(post(url).header("Authorization", "Bearer buyer").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"round\":1,\"body\":\"My explanation\",\"userId\":\"another-user\"}"))
+                .andExpect(status().isOk());
+        verify(explanations).submit(7L, "buyer", new SubmissionRequest(1, "My explanation"), List.of());
     }
 
     private void authenticate(String userId, String role) {

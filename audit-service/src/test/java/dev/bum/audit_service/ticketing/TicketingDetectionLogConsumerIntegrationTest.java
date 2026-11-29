@@ -2,6 +2,7 @@ package dev.bum.audit_service.ticketing;
 
 import dev.bum.audit_service.config.KafkaConsumerConfig;
 import dev.bum.audit_service.kafka.TicketingDetectionLogConsumer;
+import dev.bum.audit_service.ticketing.explanation.TicketingExplanationService;
 import dev.bum.common.feign.dto.CustomPageResponse;
 import dev.bum.common.kafka.dlt.KafkaDltSlackNotifier;
 import dev.bum.common.kafka.ticketing.TicketingDetectionLogEvent;
@@ -22,11 +23,13 @@ import org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfigurat
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.ComponentScan;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.test.context.EmbeddedKafka;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -40,13 +43,20 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Map;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import javax.imageio.ImageIO;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
+import static dev.bum.audit_service.ticketing.explanation.TicketingExplanation.*;
 
 @SpringJUnitConfig(TicketingDetectionLogConsumerIntegrationTest.Config.class)
 @TestPropertySource(properties = {
@@ -68,6 +78,8 @@ class TicketingDetectionLogConsumerIntegrationTest {
     @EnableTransactionManagement
     @EntityScan(basePackageClasses = TicketingDetectionLogEntity.class)
     @EnableJpaRepositories(basePackageClasses = TicketingDetectionLogJpaRepository.class)
+    @ComponentScan(basePackageClasses = TicketingExplanationService.class,
+            excludeFilters = @ComponentScan.Filter(org.springframework.stereotype.Controller.class))
     @ImportAutoConfiguration({DataSourceAutoConfiguration.class, HibernateJpaAutoConfiguration.class,
             JdbcTemplateAutoConfiguration.class, JacksonAutoConfiguration.class, KafkaAutoConfiguration.class})
     @Import({KafkaConsumerConfig.class, TicketingDetectionLogConsumer.class, TicketingDetectionLogPersistenceService.class})
@@ -87,6 +99,7 @@ class TicketingDetectionLogConsumerIntegrationTest {
     @Autowired KafkaTemplate<Object, Object> kafkaTemplate;
     @Autowired JdbcTemplate jdbc;
     @Autowired TicketingDetectionLogPersistenceService persistenceService;
+    @Autowired TicketingExplanationService explanations;
 
     @Test
     void repeatedDeliveryKeepsTheOriginalLogAndOtherDetectionTypesAreRecorded() throws Exception {
@@ -167,6 +180,98 @@ class TicketingDetectionLogConsumerIntegrationTest {
                 new TicketingDetectionLogCondRequest(301L, buyer, null, type, to, from, 0, 2)))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+    }
+
+    @Test
+    void administratorsOpenOneExplanationPerLogAndReviewEachSubmission() throws Exception {
+        String owner = UUID.randomUUID().toString();
+        var type = TicketingDetectionType.CAPTCHA_ATTEMPT_LIMIT_REACHED;
+        Instant first = Instant.parse("2026-11-24T12:34:56Z");
+        var initial = detection(owner, type, first, null, Map.of("attempts", 5));
+        persistenceService.save(initial);
+        persistenceService.save(initial);
+        assertThat(explanations.list(101L, owner, null, 0, 20).getContent()).isEmpty();
+        assertThat(explanations.listMine(owner, 0, 20).getContent()).isEmpty();
+
+        long selectedLog = selectDetail(owner, type).id();
+        Case opened = explanations.openFromDetection(selectedLog, "admin", new Note("Please explain"));
+        long caseId = opened.id();
+        assertThat(explanations.openFromDetection(selectedLog, "admin", new Note("Duplicate")).id()).isEqualTo(caseId);
+        assertThat(explanations.listMine(owner, 0, 20).getContent()).extracting(MyCase::id).containsExactly(caseId);
+        assertThat(opened.currentRound()).isEqualTo(1);
+        assertThatThrownBy(() -> explanations.submit(caseId, "another-user", new SubmissionRequest(1, "Other"), List.of()))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        var image = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB), "png", image);
+        byte[] screenshot = image.toByteArray();
+        var invalid = new MockMultipartFile("files", "invalid.png", "image/png", new byte[]{1, 2, 3});
+        assertThatThrownBy(() -> explanations.submit(caseId, owner, new SubmissionRequest(1, "Invalid evidence"), List.of(invalid)))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        var file = new MockMultipartFile("files", "screenshot.png", "image/png", screenshot);
+        explanations.submit(caseId, owner, new SubmissionRequest(1, "First explanation"), List.of(file));
+        var attachment = explanations.detail(caseId).submissions().getFirst().attachments().getFirst();
+        assertThat(attachment.originalName()).isEqualTo("screenshot.png");
+        assertThat(explanations.attachmentMine(caseId, attachment.id(), owner).content()).isEqualTo(screenshot);
+        assertThatThrownBy(() -> explanations.attachmentMine(caseId, attachment.id(), "another-user"))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        assertThat(explanations.detail(caseId).history().getFirst().detectionLogId()).isEqualTo(selectedLog);
+        long otherLog = insertLog(101L, owner, type, first.plusSeconds(20));
+        Case other = explanations.openFromDetection(otherLog, "admin", null);
+        assertThat(other.id()).isNotEqualTo(caseId);
+        assertThat(other.detectionLogId()).isEqualTo(otherLog);
+        assertThatThrownBy(() -> explanations.attachment(other.id(), attachment.id()))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+
+        explanations.review(caseId, "admin", new Review(Decision.REQUEST_AGAIN, 1, "More details"));
+        explanations.submit(caseId, owner, new SubmissionRequest(2, "Second explanation"), List.of());
+        assertThatThrownBy(() -> explanations.review(caseId, "admin", new Review(Decision.REJECT, 1, "Stale")))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        assertThat(explanations.review(caseId, "admin", new Review(Decision.ACCEPT, 2, null)).status())
+                .isEqualTo(Status.EXPLANATION_ACCEPTED);
+        assertThat(explanations.detailMine(caseId, owner).submissions())
+                .extracting(Submission::body).containsExactly("First explanation", "Second explanation");
+        assertThat(explanations.detail(caseId).history()).extracting(History::action)
+                .containsExactly(Action.REQUEST, Action.SUBMIT, Action.REQUEST_AGAIN, Action.SUBMIT, Action.ACCEPT);
+        assertThat(explanations.openFromDetection(selectedLog, "admin", new Note("Duplicate")).id()).isEqualTo(caseId);
+    }
+
+    @Test
+    void filtersTestLogsAndSerializesConcurrentSubmissions() throws Exception {
+        String owner = UUID.randomUUID().toString();
+        var type = TicketingDetectionType.PREPARE_TOO_FAST;
+        Instant occurredAt = Instant.parse("2026-11-24T13:00:00Z");
+        persistenceService.save(detection(owner, type, occurredAt, null, Map.of("test", true)));
+        assertThat(explanations.list(null, owner, null, 0, 20).getContent()).isEmpty();
+        long testLog = insertLog(0L, owner, type, occurredAt);
+        assertThatThrownBy(() -> explanations.openFromDetection(testLog, "admin", new Note("Test")))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+
+        long id = explanations.openFromDetection(insertLog(101L, owner, type, occurredAt), "admin", new Note("Explain")).id();
+        var start = new CyclicBarrier(2);
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var submit = (java.util.concurrent.Callable<Integer>) () -> {
+                start.await(5, TimeUnit.SECONDS);
+                try {
+                    explanations.submit(id, owner, new SubmissionRequest(1, "My explanation"), List.of());
+                    return 200;
+                } catch (ResponseStatusException e) {
+                    return e.getStatusCode().value();
+                }
+            };
+            var first = executor.submit(submit);
+            var second = executor.submit(submit);
+            assertThat(java.util.List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(200, 409);
+        }
+        assertThat(explanations.detail(id).submissions()).hasSize(1);
+        assertThat(explanations.review(id, "admin", new Review(Decision.REJECT, 1, "Reason")).status())
+                .isEqualTo(Status.VIOLATION_CONFIRMED);
     }
 
     private long insertLog(Long eventId, String userId, TicketingDetectionType type, Instant occurredAt) {

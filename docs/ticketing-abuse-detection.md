@@ -48,6 +48,25 @@
 
 로컬 테스트 메뉴에서 발행한 샘플 이벤트는 `event_id = 0`, `evidence.test = true`로 식별한다. 샘플로 Kafka 발행부터 DB 저장과 관리자 화면 조회까지 확인할 수 있다.
 
+## 소명 백엔드
+
+관리자가 **감사/운영 → 티켓팅 이상 활동**에서 로그 한 건을 선택해 **소명 생성 및 요청**을 누르면 **티켓팅 소명 관리**에서 요청 작성 팝업이 열린다. 팝업에서 **소명 요청 보내기**를 누르면 `ticketing_explanation`에 소명을 저장한다. `detection_log_id`가 유일하며, 공연 회차·사용자·탐지 유형은 연결된 로그에서 읽는다. 같은 로그로 생성 요청을 반복하면 기존 소명을 반환한다. 테스트 로그에서는 소명을 생성할 수 없다.
+
+사용자는 Ticksy의 **마이티켓 → 소명 내역**에서 본문과 선택 첨부를 제출한다. 첨부는 PNG/JPEG 최대 3장, 장당 3MB이며, 관리자는 **티켓팅 소명 관리**에서 탐지 로그·제출·첨부를 확인하고 판단한다.
+
+| 호출 | API 경로 | 요청 정보 |
+| --- | --- | --- |
+| 관리자 목록·상세 | `GET /audit/api/v1/manage/ticketing-explanations`, `GET /audit/api/v1/manage/ticketing-explanations/{id}` | 목록 필터 `eventId`, `userId`, `status`, `page`, `size` |
+| 소명 생성 및 요청 | `POST /audit/api/v1/manage/ticketing-explanations/from-detection/{logId}` | 선택한 탐지 로그 ID, 선택 사항인 `note` |
+| 제출 검토 | `POST /audit/api/v1/manage/ticketing-explanations/{id}/review` | `decision` (`ACCEPT`, `REQUEST_AGAIN`, `REJECT`), `round`, `note`. 재소명·반려에는 사유 필수 |
+| 본인 목록·상세 | `GET /audit/api/v1/ticketing-explanations/me`, `GET /audit/api/v1/ticketing-explanations/me/{id}` | 목록 페이지 `page`, `size` |
+| 소명 제출 | `POST /audit/api/v1/ticketing-explanations/me/{id}/submissions` | multipart의 JSON `submission` (`round`, `body`) 및 선택 사항인 `files` |
+| 첨부 다운로드 | 관리자·사용자 상세 경로 뒤 `/attachments/{attachmentId}` | 소명 ID와 첨부 ID |
+
+제출과 판정에는 상세 조회의 `currentRound`를 사용한다. 상태나 회차가 바뀐 요청은 HTTP 409를 반환한다. 사용자는 본인에게 요청된 건과 해당 첨부만 조회할 수 있다. 반려 API는 판정 이력을 기록하며, 취소·환불·정지 집행은 후속 연동 범위다.
+
+신규 감사 DB는 [초기화 스키마](../audit-service/src/main/resources/sql/schema.sql)로 구성한다. PostgreSQL 통합 테스트는 초기화한 전용 `ticketing_detection_test` DB의 로컬 포트를 `TICKETING_DETECTION_TEST_POSTGRES_PORT`에 지정해 실행한다.
+
 ## 관련 코드
 
 - [좌석 활동 집계와 `prepare` 탐지](../ticket-service/src/main/java/dev/bum/ticket_service/service/seat/SeatActivityTracker.java)

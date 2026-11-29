@@ -1,0 +1,66 @@
+package dev.bum.audit_service.ticketing.explanation;
+
+import dev.bum.audit_service.ticketing.TicketingDetectionLogEntity;
+import jakarta.persistence.*;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+import java.time.Instant;
+
+import static dev.bum.audit_service.ticketing.explanation.TicketingExplanation.*;
+
+@Getter
+@Entity
+@Table(name = "ticketing_explanation")
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+class TicketingExplanationEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @OneToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "detection_log_id", nullable = false, unique = true, updatable = false)
+    private TicketingDetectionLogEntity detectionLog;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 30)
+    private Status status = Status.PENDING_REVIEW;
+    private Instant explanationRequestedAt;
+    @Column(length = 50)
+    private String reviewedBy;
+    private Instant reviewedAt;
+    @Column(columnDefinition = "text")
+    private String reviewNote;
+    @Column(nullable = false)
+    private int currentRound;
+
+    TicketingExplanationEntity(TicketingDetectionLogEntity detectionLog) {
+        this.detectionLog = detectionLog;
+    }
+
+    void transition(Action action, Status next, String actor, String note, Instant now) {
+        status = next;
+        if (action == Action.REQUEST || action == Action.REQUEST_AGAIN) {
+            currentRound++;
+            explanationRequestedAt = now;
+        }
+        if (action == Action.REQUEST_AGAIN || action == Action.ACCEPT || action == Action.REJECT) {
+            reviewedBy = actor;
+            reviewedAt = now;
+            reviewNote = note;
+        }
+    }
+
+    Case toCase() {
+        return new Case(id, detectionLog.getId(), detectionLog.getEventId(), detectionLog.getUserId(),
+                detectionLog.getDetectionType(), detectionLog.getOccurredAt(), status, explanationRequestedAt,
+                currentRound, reviewedBy, reviewedAt, reviewNote);
+    }
+
+    MyCase toMyCase() {
+        return new MyCase(id, detectionLog.getEventId(), detectionLog.getDetectionType(), detectionLog.getOccurredAt(),
+                status, explanationRequestedAt, currentRound);
+    }
+}
