@@ -121,8 +121,7 @@ public class TicketingExplanationService {
                 && (current.getStatus() == Status.EXPLANATION_REQUESTED || current.getStatus() == Status.REEXPLANATION_REQUESTED));
 
         details.submit(
-                id,
-                current.getCurrentRound(),
+                current,
                 request.body().strip(),
                 TicketingExplanationAttachments.validate(files)
         );

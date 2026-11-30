@@ -29,6 +29,8 @@ import dev.bum.common.service.ticket.payment.enums.PaymentMethod;
 import dev.bum.common.service.ticket.reservation.dto.ReservationDetailResponse;
 import dev.bum.common.service.ticket.reservation.dto.ReservationResponse;
 import dev.bum.common.service.ticket.ticket.dto.TicketResponse;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -37,7 +39,6 @@ import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
 import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
 import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
-import org.springframework.boot.autoconfigure.jdbc.JdbcTemplateAutoConfiguration;
 import org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration;
 import org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration;
 import org.springframework.boot.autoconfigure.web.client.RestClientAutoConfiguration;
@@ -45,9 +46,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.ComponentScan;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.test.context.EmbeddedKafka;
 import org.springframework.mock.web.MockMultipartFile;
@@ -56,12 +57,13 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Map;
 import java.awt.image.BufferedImage;
@@ -120,8 +122,7 @@ class TicketingDetectionLogConsumerIntegrationTest {
     @ComponentScan(basePackages = "dev.bum.audit_service.ticketing.explanation",
             excludeFilters = @ComponentScan.Filter(org.springframework.stereotype.Controller.class))
     @ImportAutoConfiguration({DataSourceAutoConfiguration.class, HibernateJpaAutoConfiguration.class,
-            JdbcTemplateAutoConfiguration.class, JacksonAutoConfiguration.class, KafkaAutoConfiguration.class,
-            RestClientAutoConfiguration.class})
+            JacksonAutoConfiguration.class, KafkaAutoConfiguration.class, RestClientAutoConfiguration.class})
     @Import({KafkaConsumerConfig.class, TicketingDetectionLogConsumer.class, TicketingDetectionLogPersistenceService.class})
     static class Config {
         @Bean
@@ -233,7 +234,9 @@ class TicketingDetectionLogConsumerIntegrationTest {
     }
 
     @Autowired KafkaTemplate<Object, Object> kafkaTemplate;
-    @Autowired JdbcTemplate jdbc;
+    @PersistenceContext EntityManager entityManager;
+    @Autowired PlatformTransactionManager transactionManager;
+    @Autowired TicketingDetectionLogJpaRepository detectionLogs;
     @Autowired TicketingDetectionLogPersistenceService persistenceService;
     @Autowired TicketingExplanationService explanations;
     @Autowired TicketingExplanationSanctionService sanctions;
@@ -259,9 +262,10 @@ class TicketingDetectionLogConsumerIntegrationTest {
         }
 
         await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> assertThat(countFor(userId)).isEqualTo(1 + additionalEvidence.size()));
-        assertThat(jdbc.queryForList("select detection_type from ticketing_detection_log where user_id = ?",
-                String.class, userId)).contains(captchaLimit.name())
-                .containsAll(additionalEvidence.keySet().stream().map(Enum::name).toList());
+        List<TicketingDetectionType> storedTypes = entityManager.createQuery("""
+                select log.detectionType from TicketingDetectionLogEntity log where log.userId = :userId
+                """, TicketingDetectionType.class).setParameter("userId", userId).getResultList();
+        assertThat(storedTypes).contains(captchaLimit).containsAll(additionalEvidence.keySet());
 
         TicketingDetectionLogDetailResponse captchaDetail = selectDetail(userId, captchaLimit);
         assertThat(captchaDetail.traceId()).isEqualTo(firstTraceId);
@@ -279,8 +283,15 @@ class TicketingDetectionLogConsumerIntegrationTest {
     }
 
     private TicketingDetectionLogDetailResponse selectDetail(String userId, TicketingDetectionType type) {
-        Long id = jdbc.queryForObject("select id from ticketing_detection_log where user_id = ? and detection_type = ?",
-                Long.class, userId, type.name());
+
+        Long id = entityManager.createQuery("""
+                select log.id from TicketingDetectionLogEntity log
+                where log.userId = :userId and log.detectionType = :type
+                """, Long.class)
+                .setParameter("userId", userId)
+                .setParameter("type", type)
+                .getSingleResult();
+
         return persistenceService.selectById(id);
     }
 
@@ -348,14 +359,28 @@ class TicketingDetectionLogConsumerIntegrationTest {
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
         MockMultipartFile file = new MockMultipartFile("files", "screenshot.png", "image/png", screenshot);
-        explanations.submit(caseId, owner, new SubmissionRequest(1, "First explanation"), List.of(file));
-        Attachment attachment = explanations.detail(caseId).submissions().getFirst().attachments().getFirst();
-        assertThat(attachment.originalName()).isEqualTo("screenshot.png");
+        MockMultipartFile secondFile = new MockMultipartFile("files", "second.png", "image/png", screenshot);
+        explanations.submit(caseId, owner, new SubmissionRequest(1, "First explanation"), List.of(file, secondFile));
+
+        Submission submission = explanations.detail(caseId).submissions().getFirst();
+        long unavailableAttachmentId = insertLegacyAttachmentWithoutContent(submission.id());
+        List<Attachment> attachments = explanations.detail(caseId).submissions().getFirst().attachments();
+        assertThat(attachments).extracting(Attachment::originalName).containsExactly("screenshot.png", "second.png");
+        assertThat(attachments).extracting(Attachment::sizeBytes).containsExactly((long) screenshot.length, (long) screenshot.length);
+        assertThatThrownBy(() -> explanations.attachment(caseId, unavailableAttachmentId))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+
+        Attachment attachment = attachments.getFirst();
         assertThat(explanations.attachmentMine(caseId, attachment.id(), owner).content()).isEqualTo(screenshot);
         assertThatThrownBy(() -> explanations.attachmentMine(caseId, attachment.id(), "another-user"))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
-        assertThat(explanations.detail(caseId).history().getFirst().detectionLogId()).isEqualTo(selectedLog);
+        List<History> firstRoundHistory = explanations.detail(caseId).history();
+        assertThat(firstRoundHistory.getFirst().detectionLogId()).isEqualTo(selectedLog);
+        assertThat(firstRoundHistory.getFirst().detectedAt()).isEqualTo(first.atOffset(ZoneOffset.UTC));
+        assertThat(firstRoundHistory.getLast().detectionLogId()).isNull();
+        assertThat(firstRoundHistory.getLast().detectedAt()).isNull();
         long otherLog = insertLog(101L, owner, type, first.plusSeconds(20));
         Case other = explanations.openFromDetection(otherLog, "admin", null);
         assertThat(other.id()).isNotEqualTo(caseId);
@@ -369,6 +394,10 @@ class TicketingDetectionLogConsumerIntegrationTest {
         assertThatThrownBy(() -> explanations.review(caseId, "admin", new Review(Decision.REJECT, 1, "Stale")))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        assertThatThrownBy(() -> explanations.review(caseId, "a".repeat(51), new Review(Decision.ACCEPT, 2, null)))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(explanations.detail(caseId).explanation().status()).isEqualTo(Status.EXPLANATION_SUBMITTED);
+
         assertThat(explanations.review(caseId, "admin", new Review(Decision.ACCEPT, 2, null)).status())
                 .isEqualTo(Status.EXPLANATION_ACCEPTED);
         assertThat(explanations.detailMine(caseId, owner).submissions())
@@ -582,11 +611,11 @@ class TicketingDetectionLogConsumerIntegrationTest {
         long id = rejectedExplanation(owner);
         reservation(405L, 101L, owner, "PENDING_PAYMENT");
         cancellationTargets.select(id, "admin", new SelectCancellationTarget(405L, null), token);
-        jdbc.update("""
+        new TransactionTemplate(transactionManager).executeWithoutResult(ignored -> entityManager.createNativeQuery("""
                 insert into ticketing_explanation_sanction
                 (case_id, reservation_id, action, requested_by, requested_at, cancellation_completed_at, last_failure)
-                values (?, 405, 'CANCEL_AND_SUSPEND', 'admin', now(), now(), '이전 계정 정지 실패')
-                """, id);
+                values (:caseId, 405, 'CANCEL_AND_SUSPEND', 'admin', now(), now(), '이전 계정 정지 실패')
+                """).setParameter("caseId", id).executeUpdate());
 
         TicketingExplanationSanction.Result previous = sanctions.cancelReservation(id, "admin",
                 new TicketingExplanationSanction.CancelReservation(405L, null), token);
@@ -623,19 +652,43 @@ class TicketingDetectionLogConsumerIntegrationTest {
     }
 
     private long insertLog(Long eventId, String userId, TicketingDetectionType type, Instant occurredAt) {
-        return jdbc.queryForObject("""
-                insert into ticketing_detection_log (event_id, user_id, detection_type, session_key_hash, occurred_at)
-                values (?, ?, ?, ?, ?) returning id
-                """, Long.class, eventId, userId, type.name(), UUID.randomUUID().toString().replace("-", "").repeat(2),
-                OffsetDateTime.ofInstant(occurredAt, ZoneOffset.UTC));
+
+        TicketingDetectionLogEntity log = TicketingDetectionLogEntity.builder()
+                .eventId(eventId)
+                .userId(userId)
+                .sessionKeyHash(UUID.randomUUID().toString().replace("-", "").repeat(2))
+                .detectionType(type)
+                .occurredAt(occurredAt)
+                .build();
+
+        return detectionLogs.save(log).getId();
+    }
+
+    private long insertLegacyAttachmentWithoutContent(long submissionId) {
+
+        String storageKey = UUID.randomUUID().toString();
+        new TransactionTemplate(transactionManager).executeWithoutResult(ignored -> entityManager.createNativeQuery("""
+                insert into ticketing_explanation_attachment (submission_id, storage_key, original_name, content_type, size_bytes)
+                values (:submissionId, :storageKey, 'old-screenshot.png', 'image/png', 20)
+                """)
+                .setParameter("submissionId", submissionId)
+                .setParameter("storageKey", storageKey)
+                .executeUpdate());
+
+        return entityManager.createQuery("""
+                select a.id from TicketingExplanationAttachmentEntity a where a.storageKey = :storageKey
+                """, Long.class).setParameter("storageKey", storageKey).getSingleResult();
     }
 
     private void publish(int partition, TicketingDetectionLogEvent event) throws Exception {
         kafkaTemplate.send("ticketing-detection-log", partition, event.getUserId(), event).get(10, TimeUnit.SECONDS);
     }
 
-    private Integer countFor(String userId) {
-        return jdbc.queryForObject("select count(*) from ticketing_detection_log where user_id = ?", Integer.class, userId);
+    private long countFor(String userId) {
+
+        return entityManager.createQuery("""
+                select count(log) from TicketingDetectionLogEntity log where log.userId = :userId
+                """, Long.class).setParameter("userId", userId).getSingleResult();
     }
 
     private TicketingDetectionLogEvent detection(
