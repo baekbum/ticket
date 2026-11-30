@@ -91,31 +91,10 @@ public class TicketingExplanationSanctionEntity {
         lastFailure = null;
     }
 
-    // 정지 완료 시각을 저장하고 해당 단계의 실패 메시지를 지운다.
-    public void suspensionCompleted() {
-
-        suspensionCompletedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        suspensionFailure = null;
-    }
-
     // 취소 실패를 기록한다.
     public void recordCancellationFailure(String message) {
 
         lastFailure = message;
-    }
-
-    // 계정 정지 요청과 종료일을 별도로 기록한다.
-    public void requestSuspension(String actor, LocalDate until) {
-
-        suspendUntil = until;
-        suspensionRequestedBy = actor;
-        suspensionRequestedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
-    }
-
-    // 계정 정지 실패를 기록한다.
-    public void recordSuspensionFailure(String message) {
-
-        suspensionFailure = message;
     }
 
     // 환불 계좌를 제외한 관리자 표시용 제재 정보를 반환한다.

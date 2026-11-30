@@ -111,7 +111,6 @@ class TicketingDetectionLogConsumerIntegrationTest {
     private static final AtomicReference<String> RESERVATION_SEARCH = new AtomicReference<>();
     private static final List<String> SANCTION_CALLS = new CopyOnWriteArrayList<>();
     private static final Map<Long, JsonNode> SANCTION_CANCEL_REQUESTS = new ConcurrentHashMap<>();
-    private static final AtomicBoolean USER_SERVICE_FAILS = new AtomicBoolean();
     private static final AtomicBoolean REFUND_RESPONSE_LOST = new AtomicBoolean();
     private static HttpServer ticketService;
 
@@ -196,28 +195,8 @@ class TicketingDetectionLogConsumerIntegrationTest {
                 sendJson(exchange, Map.of("reservationId", id));
             }
         });
-        ticketService.createContext("/api/v1/manage/blacklist/id/", exchange -> {
-            try (exchange) {
-                if (!"Bearer admin-token".equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
-                    exchange.sendResponseHeaders(401, -1);
-                    return;
-                }
-
-                String path = exchange.getRequestURI().getPath();
-                String userId = path.substring(path.lastIndexOf('/') + 1);
-                SANCTION_CALLS.add("suspend:" + userId);
-
-                if (USER_SERVICE_FAILS.get()) {
-                    exchange.sendResponseHeaders(503, -1);
-                    return;
-                }
-
-                sendJson(exchange, Map.of("userId", userId, "isBlacklisted", true));
-            }
-        });
         ticketService.start();
         registry.add("app.ticketing-explanation.ticket-url", () -> "http://127.0.0.1:" + ticketService.getAddress().getPort());
-        registry.add("app.ticketing-explanation.user-url", () -> "http://127.0.0.1:" + ticketService.getAddress().getPort());
     }
 
     private static void sendJson(HttpExchange exchange, Object result) throws IOException {
@@ -458,6 +437,7 @@ class TicketingDetectionLogConsumerIntegrationTest {
 
         reservation(301L, 101L, owner, "PAID");
         reservation(302L, 101L, owner, "CANCELLED");
+        reservation(306L, 101L, owner, "EXPIRED");
         reservation(303L, 101L, "another-user", "PAID");
         reservation(304L, 102L, owner, "PAID");
         reservation(305L, 101L, owner, "PENDING_PAYMENT");
@@ -465,7 +445,8 @@ class TicketingDetectionLogConsumerIntegrationTest {
         assertThat(cancellationTargets.candidates(id, 0, 10, token).getContent())
                 .extracting(ReservationCandidate::reservationId, ReservationCandidate::selectable)
                 .containsExactlyInAnyOrder(org.assertj.core.groups.Tuple.tuple(301L, true),
-                        org.assertj.core.groups.Tuple.tuple(302L, false), org.assertj.core.groups.Tuple.tuple(305L, true));
+                        org.assertj.core.groups.Tuple.tuple(302L, false), org.assertj.core.groups.Tuple.tuple(305L, true),
+                        org.assertj.core.groups.Tuple.tuple(306L, false));
         JsonNode search = RESERVATION_JSON.readTree(RESERVATION_SEARCH.get());
         assertThat(search.path("userId").asText()).isEqualTo(owner);
         assertThat(search.path("eventId").asLong()).isEqualTo(101L);
@@ -475,9 +456,11 @@ class TicketingDetectionLogConsumerIntegrationTest {
                     .isInstanceOfSatisfying(ResponseStatusException.class,
                             error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
         }
-        assertThatThrownBy(() -> cancellationTargets.select(id, "admin", new SelectCancellationTarget(302L, null), token))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        for (long unavailable : List.of(302L, 306L)) {
+            assertThatThrownBy(() -> cancellationTargets.select(id, "admin", new SelectCancellationTarget(unavailable, null), token))
+                    .isInstanceOfSatisfying(ResponseStatusException.class,
+                            error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        }
         assertThat(explanations.detail(id).cancellationTarget()).isNull();
 
         CancellationTarget selected = cancellationTargets.select(id, "admin", new SelectCancellationTarget(301L, null), token);
@@ -497,57 +480,7 @@ class TicketingDetectionLogConsumerIntegrationTest {
     }
 
     @Test
-    void suspensionRequiresAnIndependentRequestAfterCancellationAndRetriesIndependently() throws Exception {
-
-        String owner = UUID.randomUUID().toString();
-        String token = "Bearer admin-token";
-        long id = rejectedExplanation(owner);
-        reservation(401L, 101L, owner, "PENDING_PAYMENT");
-        reservation(402L, 101L, owner, "PAID");
-        cancellationTargets.select(id, "admin", new SelectCancellationTarget(401L, null), token);
-        TicketingExplanationSanction.CancelReservation cancellation = new TicketingExplanationSanction.CancelReservation(401L, null);
-        TicketingExplanationSanction.SuspendAccount suspension = new TicketingExplanationSanction.SuspendAccount(null);
-
-        assertThat(sanctions.preview(id, token).refundAccountRequired()).isFalse();
-        assertThatThrownBy(() -> sanctions.suspendAccount(id, "admin", suspension, token))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
-
-        TicketingExplanationSanction.Result cancelled = sanctions.cancelReservation(id, "admin", cancellation, token);
-        assertThat(cancelled.cancellationCompletedAt()).isNotNull();
-        assertThat(cancelled.suspensionRequestedAt()).isNull();
-        assertThat(SANCTION_CALLS).doesNotContain("suspend:" + owner);
-
-        USER_SERVICE_FAILS.set(true);
-        try {
-            TicketingExplanationSanction.Result partial = sanctions.suspendAccount(id, "second-admin", suspension, token);
-            assertThat(partial.cancellationCompletedAt()).isNotNull();
-            assertThat(partial.suspensionCompletedAt()).isNull();
-            assertThat(partial.suspensionRequestedBy()).isEqualTo("second-admin");
-            assertThat(partial.cancellationFailure()).isNull();
-            assertThat(partial.suspensionFailure()).contains("계정 정지");
-            assertThat(explanations.detail(id).sanction()).isEqualTo(partial);
-        } finally {
-            USER_SERVICE_FAILS.set(false);
-        }
-
-        assertThatThrownBy(() -> cancellationTargets.select(id, "admin", new SelectCancellationTarget(402L, 401L), token))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
-
-        TicketingExplanationSanction.Result completed = sanctions.suspendAccount(id, "third-admin", suspension, token);
-        assertThat(completed.cancellationRequestedBy()).isEqualTo("admin");
-        assertThat(completed.suspensionRequestedBy()).isEqualTo("second-admin");
-        assertThat(completed.suspensionCompletedAt()).isNotNull();
-        assertThat(completed.suspensionFailure()).isNull();
-        assertThat(sanctions.suspendAccount(id, "third-admin", suspension, token)).isEqualTo(completed);
-        assertThat(sanctions.cancelReservation(id, "third-admin", cancellation, token)).isEqualTo(completed);
-        assertThat(SANCTION_CALLS).filteredOn(call -> call.endsWith("401") || call.endsWith(owner))
-                .containsExactly("cancel:401", "suspend:" + owner, "suspend:" + owner);
-    }
-
-    @Test
-    void paidBankReservationUsesRefundAndRequiresAnAccountBeforeSuspension() throws Exception {
+    void paidBankReservationRequiresAnAccountAndRecoversAnUnconfirmedRefund() throws Exception {
 
         String owner = UUID.randomUUID().toString();
         String token = "Bearer admin-token";
@@ -558,27 +491,21 @@ class TicketingDetectionLogConsumerIntegrationTest {
         assertThat(sanctions.preview(id, token).refundAccountRequired()).isTrue();
 
         TicketingExplanationSanction.CancelReservation cancellation = new TicketingExplanationSanction.CancelReservation(403L, null);
-        TicketingExplanationSanction.SuspendAccount suspension = new TicketingExplanationSanction.SuspendAccount(null);
         TicketingExplanationSanction.Result missingAccount = sanctions.cancelReservation(id, "admin", cancellation, token);
         assertThat(missingAccount.cancellationCompletedAt()).isNull();
         assertThat(missingAccount.cancellationFailure()).contains("환불");
-        assertThat(SANCTION_CALLS).doesNotContain("suspend:" + owner, "refund:403", "cancel:403");
+        assertThat(SANCTION_CALLS).doesNotContain("refund:403", "cancel:403");
 
         RefundAccountRequest account = new RefundAccountRequest(BankCompany.KB, "123456", "buyer");
         REFUND_RESPONSE_LOST.set(true);
         TicketingExplanationSanction.Result unconfirmed = sanctions.cancelReservation(id, "admin",
                 new TicketingExplanationSanction.CancelReservation(403L, account), token);
         assertThat(unconfirmed.cancellationCompletedAt()).isNull();
-        assertThatThrownBy(() -> sanctions.suspendAccount(id, "admin", suspension, token))
-                .isInstanceOfSatisfying(ResponseStatusException.class,
-                        error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
-        assertThat(SANCTION_CALLS).doesNotContain("suspend:" + owner);
-
         TicketingExplanationSanction.Result completed = sanctions.cancelReservation(id, "admin", cancellation, token);
 
         assertThat(completed.cancellationCompletedAt()).isNotNull();
         assertThat(completed.suspensionCompletedAt()).isNull();
-        assertThat(SANCTION_CALLS).filteredOn(call -> call.endsWith("403") || call.endsWith(owner))
+        assertThat(SANCTION_CALLS).filteredOn(call -> call.endsWith("403"))
                 .containsExactly("refund:403");
         JsonNode refund = SANCTION_CANCEL_REQUESTS.get(403L);
         assertThat(refund.path("selectedTicketIdList").get(0).asLong()).isEqualTo(55L);
@@ -587,7 +514,7 @@ class TicketingDetectionLogConsumerIntegrationTest {
     }
 
     @Test
-    void cancelOnlyLeavesTheAccountUntouched() throws Exception {
+    void cancelOutstandingReservationRecordsCompletion() throws Exception {
 
         String owner = UUID.randomUUID().toString();
         String token = "Bearer admin-token";
@@ -600,11 +527,11 @@ class TicketingDetectionLogConsumerIntegrationTest {
 
         assertThat(completed.cancellationCompletedAt()).isNotNull();
         assertThat(completed.suspensionCompletedAt()).isNull();
-        assertThat(SANCTION_CALLS).contains("cancel:404").doesNotContain("suspend:" + owner);
+        assertThat(SANCTION_CALLS).contains("cancel:404");
     }
 
     @Test
-    void legacyCombinedSanctionOnlySuspendsAfterASeparateRequest() throws Exception {
+    void retainsLegacySanctionHistoryWhenReadingCancellation() throws Exception {
 
         String owner = UUID.randomUUID().toString();
         String token = "Bearer admin-token";
@@ -622,14 +549,7 @@ class TicketingDetectionLogConsumerIntegrationTest {
         assertThat(previous.cancellationCompletedAt()).isNotNull();
         assertThat(previous.suspensionFailure()).isEqualTo("이전 계정 정지 실패");
         assertThat(previous.suspensionRequestedAt()).isNull();
-        assertThat(SANCTION_CALLS).doesNotContain("cancel:405", "suspend:" + owner);
-
-        TicketingExplanationSanction.Result completed = sanctions.suspendAccount(id, "second-admin",
-                new TicketingExplanationSanction.SuspendAccount(null), token);
-        assertThat(completed.suspensionRequestedBy()).isEqualTo("second-admin");
-        assertThat(completed.suspensionCompletedAt()).isNotNull();
-        assertThat(completed.suspensionFailure()).isNull();
-        assertThat(SANCTION_CALLS).contains("suspend:" + owner).doesNotContain("cancel:405");
+        assertThat(SANCTION_CALLS).doesNotContain("cancel:405");
     }
 
     private long rejectedExplanation(String owner) throws Exception {

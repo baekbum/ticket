@@ -11,7 +11,6 @@ import dev.bum.audit_service.ticketing.explanation.dto.TicketingExplanation.Stat
 import dev.bum.audit_service.ticketing.explanation.dto.TicketingExplanationSanction.CancelReservation;
 import dev.bum.audit_service.ticketing.explanation.dto.TicketingExplanationSanction.Preview;
 import dev.bum.audit_service.ticketing.explanation.dto.TicketingExplanationSanction.Result;
-import dev.bum.audit_service.ticketing.explanation.dto.TicketingExplanationSanction.SuspendAccount;
 import dev.bum.audit_service.ticketing.explanation.service.TicketingExplanationAttachments;
 import dev.bum.audit_service.ticketing.explanation.service.TicketingExplanationCancellationTargetService;
 import dev.bum.audit_service.ticketing.explanation.service.TicketingExplanationSanctionService;
@@ -126,14 +125,4 @@ public class TicketingExplanationManagementController {
         return sanctions.cancelReservation(id, actor, request, authorization);
     }
 
-    @PutMapping("/{id}/account-suspension")
-    public Result suspendAccount(
-            @PathVariable long id,
-            @AuthenticationPrincipal String actor,
-            @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
-            @RequestBody SuspendAccount request
-    ) {
-
-        return sanctions.suspendAccount(id, actor, request, authorization);
-    }
 }

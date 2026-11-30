@@ -2,7 +2,6 @@ package dev.bum.audit_service.ticketing.explanation.service;
 
 import dev.bum.audit_service.ticketing.detection.jpa.TicketingDetectionLogEntity;
 import dev.bum.audit_service.ticketing.explanation.client.TicketingExplanationReservationClient;
-import dev.bum.audit_service.ticketing.explanation.client.TicketingExplanationUserClient;
 import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationEntity;
 import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationRepository;
 import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationSanctionEntity;
@@ -22,10 +21,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.List;
-import java.util.Objects;
 import java.util.function.Consumer;
 
 import static dev.bum.audit_service.ticketing.explanation.dto.TicketingExplanation.Status.VIOLATION_CONFIRMED;
@@ -34,18 +30,13 @@ import static dev.bum.audit_service.ticketing.explanation.dto.TicketingExplanati
 @Service
 public class TicketingExplanationSanctionService {
 
-    // 계정 정지 종료일 판단에 사용하는 서비스 시간대.
-    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
-
     // 제재의 근거 및 선택된 예매를 확인한다.
     private final TicketingExplanationRepository cases;
     // 실행 요청과 완료 단계를 조회하고 저장한다.
     private final TicketingExplanationSanctionRepository sanctions;
     // 예매 조회, 취소, 환불을 호출한다.
     private final TicketingExplanationReservationClient reservations;
-    // 계정 정지를 호출한다.
-    private final TicketingExplanationUserClient users;
-    // 취소 확인과 계정 정지를 각각 커밋한다.
+    // 취소 접수와 처리 결과를 각각 커밋한다.
     private final TransactionTemplate transactions;
 
     /**
@@ -55,14 +46,12 @@ public class TicketingExplanationSanctionService {
             TicketingExplanationRepository cases,
             TicketingExplanationSanctionRepository sanctions,
             TicketingExplanationReservationClient reservations,
-            TicketingExplanationUserClient users,
             PlatformTransactionManager transactionManager
     ) {
 
         this.cases = cases;
         this.sanctions = sanctions;
         this.reservations = reservations;
-        this.users = users;
         transactions = new TransactionTemplate(transactionManager);
     }
 
@@ -96,22 +85,6 @@ public class TicketingExplanationSanctionService {
     }
 
     /**
-     * 예매 취소를 확인한 뒤 관리자가 별도로 요청한 정지를 실행한다.
-     */
-    public Result suspendAccount(long id, String actor, SuspendAccount request, String authorization) {
-
-        withLockedSanction(id, sanction -> prepareSuspension(sanction, actor, request.suspendUntil()));
-
-        return withLockedSanction(id, sanction -> {
-            try {
-                suspend(sanction, authorization);
-            } catch (ResponseStatusException failure) {
-                sanction.recordSuspensionFailure(failure.getReason());
-            }
-        });
-    }
-
-    /**
      * 최신 취소 대상 예매를 확인하고 취소 요청 정보를 남긴다.
      */
     private void prepareCancellation(long id, String actor, long reservationId) {
@@ -128,41 +101,13 @@ public class TicketingExplanationSanctionService {
     }
 
     /**
-     * 계정 정지는 전체 취소 이후에만 접수하고, 재시도에는 최초 종료일을 적용한다.
-     */
-    private void prepareSuspension(TicketingExplanationSanctionEntity sanction, String actor, LocalDate until) {
-
-        if (sanction.getCancellationCompletedAt() == null) {
-            throw cancellationRequired();
-        }
-
-        if (sanction.getSuspensionCompletedAt() != null) {
-            return;
-        }
-
-        if (sanction.getSuspensionRequestedAt() != null) {
-            if (!Objects.equals(sanction.getSuspendUntil(), until)) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "계정 정지 요청이 이미 접수되었습니다. 기존 종료일로 다시 시도해주세요.");
-            }
-
-            return;
-        }
-
-        if (until != null && until.isBefore(LocalDate.now(SEOUL))) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "계정 정지 종료일을 확인해주세요.");
-        }
-
-        sanction.requestSuspension(actor, until);
-    }
-
-    /**
      * 동시에 들어온 제재 요청을 막고 단계별 결과를 저장한다.
      */
     private Result withLockedSanction(long id, Consumer<TicketingExplanationSanctionEntity> step) {
 
         try {
             return transactions.execute(ignored -> {
-                TicketingExplanationSanctionEntity sanction = sanctions.findLockedByCaseId(id).orElseThrow(this::cancellationRequired);
+                TicketingExplanationSanctionEntity sanction = sanctions.findLockedByCaseId(id).orElseThrow(this::notFound);
                 step.accept(sanction);
 
                 return sanction.toResult();
@@ -235,23 +180,6 @@ public class TicketingExplanationSanctionService {
     }
 
     /**
-     * 예매 취소가 완료된 뒤 확정된 사용자에게 계정 정지를 적용한다.
-     */
-    private void suspend(TicketingExplanationSanctionEntity sanction, String authorization) {
-
-        if (sanction.getSuspensionCompletedAt() != null) {
-            return;
-        }
-
-        if (sanction.getSuspendUntil() != null && sanction.getSuspendUntil().isBefore(LocalDate.now(SEOUL))) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "지정한 정지 종료일이 지났습니다. 회원 관리에서 계정 상태를 확인해주세요.");
-        }
-
-        users.suspend(sanction.getExplanation().getDetectionLog().getUserId(), sanction.getSuspendUntil(), authorization);
-        sanction.suspensionCompleted();
-    }
-
-    /**
      * 서버에 저장된 반려 건의 취소 대상 예매 ID를 가져온다.
      */
     private long selectedReservation(TicketingExplanationEntity explanation) {
@@ -319,13 +247,5 @@ public class TicketingExplanationSanctionService {
     private ResponseStatusException notFound() {
 
         return new ResponseStatusException(HttpStatus.NOT_FOUND, "소명 건을 찾을 수 없습니다.");
-    }
-
-    /**
-     * 계정 정지 요청에서 예매 취소가 선행되어야 함을 안내한다.
-     */
-    private ResponseStatusException cancellationRequired() {
-
-        return new ResponseStatusException(HttpStatus.CONFLICT, "예매 취소를 완료한 뒤 계정을 정지할 수 있습니다.");
     }
 }

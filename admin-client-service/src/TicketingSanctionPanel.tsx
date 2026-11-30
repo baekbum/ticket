@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { adminFetch } from './api';
 
-type Step = 'reservation-cancellation' | 'account-suspension';
 type Preview = { reservationId: number; reservationStatus: string; refundAccountRequired: boolean };
 
 export type SanctionResult = {
@@ -10,11 +9,6 @@ export type SanctionResult = {
   cancellationRequestedAt: string;
   cancellationCompletedAt: string | null;
   cancellationFailure: string | null;
-  suspendUntil: string | null;
-  suspensionRequestedBy: string | null;
-  suspensionRequestedAt: string | null;
-  suspensionCompletedAt: string | null;
-  suspensionFailure: string | null;
 };
 
 const statuses: Record<string, string> = {
@@ -25,7 +19,6 @@ const banks: Record<string, string> = {
   IBK: 'IBK기업은행', KAKAO: '카카오뱅크', TOSS: '토스뱅크', BUSAN: '부산은행',
 };
 const dateTime = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short' });
-const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date());
 const date = (value: string) => dateTime.format(new Date(value));
 
 function stepStatus(busy: boolean, completedAt?: string | null, requestedAt?: string | null, failure?: string | null) {
@@ -48,22 +41,17 @@ export default function TicketingSanctionPanel({ caseId, reservationId, result, 
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
 
-  const [until, setUntil] = useState(result?.suspendUntil ?? '');
-  const [unlimited, setUnlimited] = useState(false);
   const [bankCompany, setBankCompany] = useState('');
   const [accountNumber, setAccountNumber] = useState('');
   const [accountHolder, setAccountHolder] = useState('');
-  const [confirming, setConfirming] = useState<Step | null>(null);
-  const [busy, setBusy] = useState<Step | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
 
   const cancelled = Boolean(result?.cancellationCompletedAt);
-  const suspensionRequested = Boolean(result?.suspensionRequestedAt);
-  const suspended = Boolean(result?.suspensionCompletedAt);
-  const suspendUntil = suspensionRequested ? result?.suspendUntil : unlimited ? null : until || null;
+  const alreadyCancelled = !result && preview?.reservationStatus === 'CANCELLED';
+  const cancellationConfirmed = cancelled || alreadyCancelled;
   const refundAccountRequired = !cancelled && Boolean(preview?.refundAccountRequired);
-  const canCancel = !busy && !cancelled && Boolean(preview && preview.reservationStatus !== 'EXPIRED');
-  const canSuspend = !busy && cancelled && !suspended;
-
+  const canCancel = !busy && !cancellationConfirmed && Boolean(preview && preview.reservationStatus !== 'EXPIRED');
   useEffect(() => {
     if (cancelled) return;
 
@@ -93,34 +81,25 @@ export default function TicketingSanctionPanel({ caseId, reservationId, result, 
     }
 
     setError('');
-    setConfirming('reservation-cancellation');
+    setConfirming(true);
   }
 
-  function reviewSuspension(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!canSuspend) return;
+  async function executeCancellation() {
+    if (!canCancel) return;
 
-    setError('');
-    setConfirming('account-suspension');
-  }
-
-  async function execute(step: Step) {
-    const isCancellation = step === 'reservation-cancellation';
-    if (isCancellation ? !canCancel : !canSuspend) return;
-
-    setBusy(step);
+    setBusy(true);
     onBusy(true);
     setError('');
 
-    const request = isCancellation ? {
+    const request = {
       reservationId,
       refundAccount: refundAccountRequired ? {
         bankCompany, accountNumber: accountNumber.trim(), accountHolder: accountHolder.trim(),
       } : null,
-    } : { suspendUntil };
+    };
 
     try {
-      const response = await adminFetch(`${path}/${step}`, {
+      const response = await adminFetch(`${path}/reservation-cancellation`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(request),
@@ -133,18 +112,18 @@ export default function TicketingSanctionPanel({ caseId, reservationId, result, 
       const next = await response.json() as SanctionResult;
       onResult(next);
 
-      if (isCancellation && next.cancellationCompletedAt) {
+      if (next.cancellationCompletedAt) {
         setBankCompany('');
         setAccountNumber('');
         setAccountHolder('');
-      } else if (isCancellation) {
+      } else {
         setRevision(value => value + 1);
       }
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : '제재 실행 결과를 확인할 수 없습니다.');
     } finally {
-      setConfirming(null);
-      setBusy(null);
+      setConfirming(false);
+      setBusy(false);
       onBusy(false);
     }
   }
@@ -152,13 +131,13 @@ export default function TicketingSanctionPanel({ caseId, reservationId, result, 
   return <section className="explanation-reservation-picker explanation-sanction" aria-labelledby="explanation-sanction-title">
     <h4 id="explanation-sanction-title">제재 실행 · 예매 #{reservationId}</h4>
     {error && <p className="detection-error" role="alert">{error}{' '}
-      <button type="button" onClick={onReload} disabled={busy !== null}>상세 다시 조회</button>
+      <button type="button" onClick={onReload} disabled={busy}>상세 다시 조회</button>
     </p>}
     <section className="explanation-sanction-step" aria-labelledby="explanation-cancellation-title">
       <header>
         <h5 id="explanation-cancellation-title">예매 취소</h5>
-        <span role="status" className={cancelled ? 'explanation-sanction-complete' : 'explanation-muted'}>
-          {stepStatus(busy === 'reservation-cancellation', result?.cancellationCompletedAt, result?.cancellationRequestedAt, result?.cancellationFailure)}
+        <span role="status" className={cancellationConfirmed ? 'explanation-sanction-complete' : 'explanation-muted'}>
+          {alreadyCancelled ? '취소 완료 확인' : stepStatus(busy, result?.cancellationCompletedAt, result?.cancellationRequestedAt, result?.cancellationFailure)}
         </span>
       </header>
       {result && <p className="explanation-muted">요청 · {result.cancellationRequestedBy} · {date(result.cancellationRequestedAt)}</p>}
@@ -167,8 +146,8 @@ export default function TicketingSanctionPanel({ caseId, reservationId, result, 
         예매 상태 · {statuses[preview.reservationStatus] ?? preview.reservationStatus}
         {preview.reservationStatus === 'EXPIRED' && ' · 만료된 예매는 취소할 수 없습니다.'}
       </p> : !error && <p role="status" className="explanation-muted">예매 상태를 확인하는 중입니다.</p>)}
-      {!cancelled && <form onSubmit={reviewCancellation}>
-        <fieldset disabled={busy !== null || confirming !== null}>
+      {!cancellationConfirmed && <form onSubmit={reviewCancellation}>
+        <fieldset disabled={busy || confirming}>
           {refundAccountRequired && <div className="explanation-sanction-account">
             <label className="explanation-field">환불 은행<select required value={bankCompany} onChange={event => setBankCompany(event.target.value)}>
               <option value="">선택</option>
@@ -181,51 +160,16 @@ export default function TicketingSanctionPanel({ caseId, reservationId, result, 
               <input required maxLength={50} autoComplete="off" value={accountHolder} onChange={event => setAccountHolder(event.target.value)} />
             </label>
           </div>}
-          {confirming !== 'reservation-cancellation' && <div className="explanation-actions explanation-actions-end">
+          {!confirming && <div className="explanation-actions explanation-actions-end">
             <button type="submit" disabled={!canCancel}>{result ? '취소·환불 다시 시도' : '예매 취소'}</button>
           </div>}
         </fieldset>
-        {confirming === 'reservation-cancellation' && <div className="explanation-sanction-confirm">
+        {confirming && <div className="explanation-sanction-confirm">
           <p>예매 #{reservationId}의 취소 또는 환불을 진행합니다.</p>
           <div className="explanation-actions explanation-actions-end">
-            <button type="button" disabled={busy !== null} onClick={() => setConfirming(null)}>돌아가기</button>
-            <button type="button" className="detection-primary" disabled={!canCancel} onClick={() => void execute('reservation-cancellation')}>
+            <button type="button" disabled={busy} onClick={() => setConfirming(false)}>돌아가기</button>
+            <button type="button" className="detection-primary" disabled={!canCancel} onClick={() => void executeCancellation()}>
               예매 취소 확정
-            </button>
-          </div>
-        </div>}
-      </form>}
-    </section>
-    <section className="explanation-sanction-step" aria-labelledby="explanation-suspension-title">
-      <header>
-        <h5 id="explanation-suspension-title">계정 정지</h5>
-        <span role="status" className={suspended ? 'explanation-sanction-complete' : 'explanation-muted'}>
-          {stepStatus(busy === 'account-suspension', result?.suspensionCompletedAt, result?.suspensionRequestedAt, result?.suspensionFailure)}
-        </span>
-      </header>
-      {result?.suspensionRequestedAt && <p className="explanation-muted">
-        요청 · {result.suspensionRequestedBy} · {date(result.suspensionRequestedAt)} · {result.suspendUntil ? result.suspendUntil + '까지' : '무기한'}
-      </p>}
-      {result?.suspensionFailure && <p className="detection-error" role="alert">{result.suspensionFailure}</p>}
-      {!cancelled && <p className="explanation-muted">예매 취소가 완료되면 계정을 정지할 수 있습니다.</p>}
-      {!suspended && <form onSubmit={reviewSuspension}>
-        <fieldset disabled={busy !== null || confirming !== null || !cancelled}>
-          {cancelled && !suspensionRequested && <>
-            <label className="explanation-field">정지 종료일 (KST)
-              <input type="date" value={until} min={today()} required={!unlimited} disabled={unlimited} onChange={event => setUntil(event.target.value)} />
-            </label>
-            <label><input type="checkbox" checked={unlimited} onChange={event => setUnlimited(event.target.checked)} /> 무기한 정지</label>
-          </>}
-          {confirming !== 'account-suspension' && <div className="explanation-actions explanation-actions-end">
-            <button type="submit" disabled={!canSuspend}>{suspensionRequested ? '계정 정지 다시 시도' : '계정 정지'}</button>
-          </div>}
-        </fieldset>
-        {confirming === 'account-suspension' && <div className="explanation-sanction-confirm">
-          <p>{suspendUntil ? suspendUntil + '까지 계정을 정지합니다.' : '계정을 무기한 정지합니다.'}</p>
-          <div className="explanation-actions explanation-actions-end">
-            <button type="button" disabled={busy !== null} onClick={() => setConfirming(null)}>돌아가기</button>
-            <button type="button" className="detection-primary" disabled={!canSuspend} onClick={() => void execute('account-suspension')}>
-              계정 정지 확정
             </button>
           </div>
         </div>}

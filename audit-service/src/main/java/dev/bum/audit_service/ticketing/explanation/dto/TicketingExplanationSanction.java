@@ -23,12 +23,6 @@ public final class TicketingExplanationSanction {
     ) {
     }
 
-    public record SuspendAccount(
-            // 계정 정지 종료일. null이면 무기한이다.
-            LocalDate suspendUntil
-    ) {
-    }
-
     public record Preview(
             // 제재 대상으로 선택된 예매 ID.
             long reservationId,

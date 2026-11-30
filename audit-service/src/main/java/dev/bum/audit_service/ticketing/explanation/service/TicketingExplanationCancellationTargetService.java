@@ -27,7 +27,8 @@ import static dev.bum.audit_service.ticketing.explanation.dto.TicketingExplanati
 public class TicketingExplanationCancellationTargetService {
 
     private static final Set<String> SELECTABLE_STATUS = Set.of(
-            ReservationStatus.PENDING_PAYMENT.name(), ReservationStatus.PAID.name(), ReservationStatus.PARTIALLY_CANCELLED.name());
+            ReservationStatus.PENDING_PAYMENT.name(), ReservationStatus.PAID.name(),
+            ReservationStatus.PARTIALLY_CANCELLED.name());
 
     private final TicketingExplanationRepository explanations;
     private final TicketingExplanationSanctionRepository sanctions;

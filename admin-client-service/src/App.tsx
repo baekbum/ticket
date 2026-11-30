@@ -446,6 +446,7 @@ function Dashboard({ user, onLogout, dark, onToggleTheme }: { user: AdminUser; o
           ? <TicketingExplanations
               initialId={typeof menuContext.explanationId === 'number' ? menuContext.explanationId : null}
               initialLogId={typeof menuContext.detectionLogId === 'number' ? menuContext.detectionLogId : null}
+              onOpenUser={userId => chooseMenu('user', { userId })}
               onClearInitialPopup={() => setMenuContext({})}
             />
           : <iframe ref={mainFrameRef} key={`${menu}:${JSON.stringify(menuContext)}`} title={activeItem?.label || menu} src={`/admin/legacy/fragments/${menu}.html?${new URLSearchParams({ context: JSON.stringify(menuContext) })}`} />}

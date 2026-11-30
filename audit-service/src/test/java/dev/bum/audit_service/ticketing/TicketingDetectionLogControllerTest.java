@@ -176,7 +176,7 @@ class TicketingDetectionLogControllerTest {
     }
 
     @Test
-    void onlyAdminsCanExecuteSanctionsAndTheActorComesFromAuthentication() throws Exception {
+    void onlyAdminsCanCancelAndSuspensionIsHandledOutsideExplanations() throws Exception {
 
         authenticate("buyer", "ROLE_USER");
         authenticate("admin", "ROLE_ADMIN");
@@ -191,9 +191,6 @@ class TicketingDetectionLogControllerTest {
         mvc.perform(put(url + "/reservation-cancellation").header("Authorization", "Bearer buyer")
                         .contentType(MediaType.APPLICATION_JSON).content(cancellation))
                 .andExpect(status().isForbidden());
-        mvc.perform(put(url + "/account-suspension").header("Authorization", "Bearer buyer")
-                        .contentType(MediaType.APPLICATION_JSON).content(suspension))
-                .andExpect(status().isForbidden());
         verifyNoInteractions(sanctions);
 
         mvc.perform(put(url + "/reservation-cancellation").header("Authorization", "Bearer admin")
@@ -203,8 +200,7 @@ class TicketingDetectionLogControllerTest {
 
         mvc.perform(put(url + "/account-suspension").header("Authorization", "Bearer admin")
                         .contentType(MediaType.APPLICATION_JSON).content(suspension))
-                .andExpect(status().isOk());
-        verify(sanctions).suspendAccount(7L, "admin", new TicketingExplanationSanction.SuspendAccount(null), "Bearer admin");
+                .andExpect(status().isNotFound());
     }
 
     private void authenticate(String userId, String role) {

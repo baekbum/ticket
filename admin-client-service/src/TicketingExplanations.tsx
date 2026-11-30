@@ -148,7 +148,9 @@ function CreatePopup({ logId, onCreated, onClose }: { logId: number; onCreated: 
   </PopupDialog>;
 }
 
-function DetailPopup({ id, onClose, onChanged }: { id: number; onClose: () => void; onChanged: () => void }) {
+function DetailPopup({ id, onClose, onChanged, onOpenUser }: {
+  id: number; onClose: () => void; onChanged: () => void; onOpenUser: (userId: string) => void;
+}) {
   const [detail, setDetail] = useState<Detail | null>(null);
   const [log, setLog] = useState<LogDetail | null>(null);
   const [round, setRound] = useState<number | null>(null);
@@ -299,9 +301,12 @@ function DetailPopup({ id, onClose, onChanged }: { id: number; onClose: () => vo
               </details>}
               {detail.explanation.status === 'VIOLATION_CONFIRMED' && <>
                 {!detail.sanction && !sanctionBusy && <CancellationReservationPicker
-                  caseId={id} target={detail.cancellationTarget}
+                  caseId={id} userId={detail.explanation.userId} eventId={detail.explanation.eventId} target={detail.cancellationTarget}
                   onSelected={cancellationTarget => setDetail(previous => previous && { ...previous, cancellationTarget })}
                   onReload={() => setRevision(value => value + 1)} />}
+                <div className="explanation-actions explanation-actions-end">
+                  <button type="button" disabled={sanctionBusy} onClick={() => onOpenUser(detail.explanation.userId)}>사용자 관리에서 보기</button>
+                </div>
                 {detail.cancellationTarget && <TicketingSanctionPanel
                   key={detail.cancellationTarget.reservationId}
                   caseId={id}
@@ -333,8 +338,9 @@ function DetailPopup({ id, onClose, onChanged }: { id: number; onClose: () => vo
   </PopupDialog>;
 }
 
-export default function TicketingExplanations({ initialId, initialLogId, onClearInitialPopup }: {
+export default function TicketingExplanations({ initialId, initialLogId, onClearInitialPopup, onOpenUser }: {
   initialId: number | null; initialLogId: number | null; onClearInitialPopup: () => void;
+  onOpenUser: (userId: string) => void;
 }) {
   const [popup, setPopup] = useState<Popup | null>(() => initialLogId != null ? { type: 'create', id: initialLogId }
     : initialId != null ? { type: 'detail', id: initialId } : null);
@@ -432,6 +438,6 @@ export default function TicketingExplanations({ initialId, initialLogId, onClear
     </footer>
     {popup?.type === 'create' && <CreatePopup key={popup.id} logId={popup.id} onCreated={openCreated} onClose={closePopup} />}
     {popup?.type === 'detail' && <DetailPopup key={popup.id} id={popup.id} onClose={closePopup}
-      onChanged={() => setRevision(value => value + 1)} />}
+      onChanged={() => setRevision(value => value + 1)} onOpenUser={onOpenUser} />}
   </section>;
 }
