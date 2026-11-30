@@ -2,6 +2,8 @@ server:
   port: 8998
 
 spring:
+  config:
+    import: classpath:internal-feign.yaml
   data:
     redis:
       host: ${TOKEN_STATE_REDIS_HOST:localhost}

@@ -2,6 +2,15 @@ server:
   port: 8084
 
 spring:
+
+  config:
+    import: classpath:internal-feign.yaml
+  cloud:
+    openfeign:
+      client:
+        config:
+          ticketing-explanation-reservation-client:
+            followRedirects: false
   servlet:
     multipart:
       max-file-size: 3MB

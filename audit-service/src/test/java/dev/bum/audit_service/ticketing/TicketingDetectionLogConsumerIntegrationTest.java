@@ -42,6 +42,10 @@ import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
 import org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration;
 import org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration;
 import org.springframework.boot.autoconfigure.web.client.RestClientAutoConfiguration;
+import org.springframework.boot.autoconfigure.http.HttpMessageConvertersAutoConfiguration;
+import org.springframework.cloud.openfeign.EnableFeignClients;
+import org.springframework.cloud.openfeign.FeignAutoConfiguration;
+import dev.bum.audit_service.ticketing.explanation.client.TicketingExplanationReservationFeignClient;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
@@ -116,12 +120,14 @@ class TicketingDetectionLogConsumerIntegrationTest {
 
     @Configuration
     @EnableTransactionManagement
+    @EnableFeignClients(clients = TicketingExplanationReservationFeignClient.class)
     @EntityScan(basePackageClasses = {TicketingDetectionLogEntity.class, TicketingExplanationEntity.class})
     @EnableJpaRepositories(basePackageClasses = {TicketingDetectionLogJpaRepository.class, TicketingExplanationRepository.class})
     @ComponentScan(basePackages = "dev.bum.audit_service.ticketing.explanation",
             excludeFilters = @ComponentScan.Filter(org.springframework.stereotype.Controller.class))
     @ImportAutoConfiguration({DataSourceAutoConfiguration.class, HibernateJpaAutoConfiguration.class,
-            JacksonAutoConfiguration.class, KafkaAutoConfiguration.class, RestClientAutoConfiguration.class})
+            JacksonAutoConfiguration.class, KafkaAutoConfiguration.class, RestClientAutoConfiguration.class,
+            HttpMessageConvertersAutoConfiguration.class, FeignAutoConfiguration.class})
     @Import({KafkaConsumerConfig.class, TicketingDetectionLogConsumer.class, TicketingDetectionLogPersistenceService.class})
     static class Config {
         @Bean

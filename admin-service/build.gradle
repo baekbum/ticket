@@ -20,6 +20,8 @@ repositories {
 dependencies {
 	// 공통 모듈
 	implementation project(':common')
+	implementation platform('org.springframework.cloud:spring-cloud-dependencies:2024.0.0')
+	implementation 'org.springframework.cloud:spring-cloud-starter-openfeign'
 
 	// 웹 및 보안 핵심 스택
 	implementation 'org.springframework.boot:spring-boot-starter-web'
