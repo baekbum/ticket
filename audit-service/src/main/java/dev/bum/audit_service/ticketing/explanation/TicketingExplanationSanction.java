@@ -14,22 +14,18 @@ public final class TicketingExplanationSanction {
     private TicketingExplanationSanction() {
     }
 
-    public enum Action {
-        CANCEL_RESERVATION, CANCEL_AND_SUSPEND
-    }
-
-    public record Execute(
+    public record CancelReservation(
             // 관리자가 확인한 예매 ID.
             @NotNull @Positive Long reservationId,
 
-            // 실행할 제재 조치.
-            @NotNull Action action,
-
-            // 계정 정지 종료일. null이면 무기한이다.
-            LocalDate suspendUntil,
-
             // 결제 완료된 무통장 예매에 전달할 환불 계좌.
             @Valid RefundAccountRequest refundAccount
+    ) {
+    }
+
+    public record SuspendAccount(
+            // 계정 정지 종료일. null이면 무기한이다.
+            LocalDate suspendUntil
     ) {
     }
 
@@ -49,26 +45,32 @@ public final class TicketingExplanationSanction {
             // 제재 대상으로 확정된 예매 ID.
             long reservationId,
 
-            // 최초 확정된 제재 조치.
-            Action action,
+            // 취소를 요청한 관리자 ID.
+            String cancellationRequestedBy,
 
-            // 요청한 계정 정지 종료일.
-            LocalDate suspendUntil,
-
-            // 최초로 제재를 요청한 관리자 ID.
-            String requestedBy,
-
-            // 제재 요청이 저장된 시각.
-            Instant requestedAt,
+            // 예매 취소 요청이 저장된 시각.
+            Instant cancellationRequestedAt,
 
             // 전체 예매 취소 확인 시각.
             Instant cancellationCompletedAt,
 
+            // 취소·환불을 완료하지 못한 이유.
+            String cancellationFailure,
+
+            // 요청한 계정 정지 종료일.
+            LocalDate suspendUntil,
+
+            // 계정 정지를 요청한 관리자 ID.
+            String suspensionRequestedBy,
+
+            // 계정 정지 요청이 저장된 시각.
+            Instant suspensionRequestedAt,
+
             // 계정 정지 확인 시각.
             Instant suspensionCompletedAt,
 
-            // 완료하지 못한 단계의 안내 메시지.
-            String lastFailure
+            // 계정 정지를 완료하지 못한 이유.
+            String suspensionFailure
     ) {
     }
 }

@@ -8,9 +8,10 @@ import dev.bum.audit_service.ticketing.explanation.TicketingExplanation.Reservat
 import dev.bum.audit_service.ticketing.explanation.TicketingExplanation.Review;
 import dev.bum.audit_service.ticketing.explanation.TicketingExplanation.SelectCancellationTarget;
 import dev.bum.audit_service.ticketing.explanation.TicketingExplanation.Status;
-import dev.bum.audit_service.ticketing.explanation.TicketingExplanationSanction.Execute;
+import dev.bum.audit_service.ticketing.explanation.TicketingExplanationSanction.CancelReservation;
 import dev.bum.audit_service.ticketing.explanation.TicketingExplanationSanction.Preview;
 import dev.bum.audit_service.ticketing.explanation.TicketingExplanationSanction.Result;
+import dev.bum.audit_service.ticketing.explanation.TicketingExplanationSanction.SuspendAccount;
 import dev.bum.common.feign.dto.CustomPageResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -110,14 +111,25 @@ public class TicketingExplanationManagementController {
         return sanctions.preview(id, authorization);
     }
 
-    @PutMapping("/{id}/sanction")
-    public Result executeSanction(
+    @PutMapping("/{id}/reservation-cancellation")
+    public Result cancelReservation(
             @PathVariable long id,
             @AuthenticationPrincipal String actor,
             @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
-            @Valid @RequestBody Execute execution
+            @Valid @RequestBody CancelReservation request
     ) {
 
-        return sanctions.execute(id, actor, execution, authorization);
+        return sanctions.cancelReservation(id, actor, request, authorization);
+    }
+
+    @PutMapping("/{id}/account-suspension")
+    public Result suspendAccount(
+            @PathVariable long id,
+            @AuthenticationPrincipal String actor,
+            @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization,
+            @RequestBody SuspendAccount request
+    ) {
+
+        return sanctions.suspendAccount(id, actor, request, authorization);
     }
 }

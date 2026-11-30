@@ -74,64 +74,90 @@ public class TicketingExplanationSanctionService {
     }
 
     /**
-     * 동일한 제재의 미완료 단계만 실행하고 각 단계의 결과를 보존한다.
+     * 선택한 예매의 취소 또는 환불을 실행하고 결과를 기록한다.
      */
-    public Result execute(long id, String actor, Execute request, String authorization) {
+    public Result cancelReservation(long id, String actor, CancelReservation request, String authorization) {
 
-        transactions.executeWithoutResult(ignored -> prepare(id, actor, request));
+        transactions.executeWithoutResult(ignored -> prepareCancellation(id, actor, request.reservationId()));
 
-        Result cancelled = runStep(id, sanction -> cancel(sanction, request.refundAccount(), authorization));
-
-        if (cancelled.cancellationCompletedAt() == null || cancelled.action() != Action.CANCEL_AND_SUSPEND) {
-            return cancelled;
-        }
-
-        return runStep(id, sanction -> suspend(sanction, authorization));
+        return withLockedSanction(id, sanction -> {
+            try {
+                cancel(sanction, request.refundAccount(), authorization);
+            } catch (ResponseStatusException failure) {
+                sanction.recordCancellationFailure(failure.getReason());
+            }
+        });
     }
 
     /**
-     * 예매를 다시 확인하고 앞으로 재시도할 제재 조치를 고정한다.
+     * 예매 취소를 확인한 뒤 관리자가 별도로 요청한 정지를 실행한다.
      */
-    private void prepare(long id, String actor, Execute request) {
+    public Result suspendAccount(long id, String actor, SuspendAccount request, String authorization) {
+
+        withLockedSanction(id, sanction -> prepareSuspension(sanction, actor, request.suspendUntil()));
+
+        return withLockedSanction(id, sanction -> {
+            try {
+                suspend(sanction, authorization);
+            } catch (ResponseStatusException failure) {
+                sanction.recordSuspensionFailure(failure.getReason());
+            }
+        });
+    }
+
+    /**
+     * 최신 취소 대상 예매를 확인하고 취소 요청 정보를 남긴다.
+     */
+    private void prepareCancellation(long id, String actor, long reservationId) {
 
         TicketingExplanationEntity explanation = cases.findLockedById(id).orElseThrow(this::notFound);
 
-        if (selectedReservation(explanation) != request.reservationId()) {
+        if (selectedReservation(explanation) != reservationId) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "취소 대상으로 지정된 예매가 변경되었습니다. 다시 조회해주세요.");
         }
 
-        TicketingExplanationSanctionEntity existing = sanctions.findById(id).orElse(null);
+        if (!sanctions.existsById(id)) {
+            sanctions.save(new TicketingExplanationSanctionEntity(explanation, reservationId, actor));
+        }
+    }
 
-        if (existing != null) {
-            if (existing.getAction() != request.action() || !Objects.equals(existing.getSuspendUntil(), request.suspendUntil())) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 실행을 시작한 제재가 있습니다. 기존 제재를 이어서 실행해주세요.");
+    /**
+     * 계정 정지는 전체 취소 이후에만 접수하고, 재시도에는 최초 종료일을 적용한다.
+     */
+    private void prepareSuspension(TicketingExplanationSanctionEntity sanction, String actor, LocalDate until) {
+
+        if (sanction.getCancellationCompletedAt() == null) {
+            throw cancellationRequired();
+        }
+
+        if (sanction.getSuspensionCompletedAt() != null) {
+            return;
+        }
+
+        if (sanction.getSuspensionRequestedAt() != null) {
+            if (!Objects.equals(sanction.getSuspendUntil(), until)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "계정 정지 요청이 이미 접수되었습니다. 기존 종료일로 다시 시도해주세요.");
             }
 
             return;
         }
 
-        if (request.suspendUntil() != null && (request.action() != Action.CANCEL_AND_SUSPEND
-                || request.suspendUntil().isBefore(LocalDate.now(SEOUL)))) {
+        if (until != null && until.isBefore(LocalDate.now(SEOUL))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "계정 정지 종료일을 확인해주세요.");
         }
 
-        sanctions.save(new TicketingExplanationSanctionEntity(explanation, request, actor));
+        sanction.requestSuspension(actor, until);
     }
 
     /**
-     * 한 관리자가 한 단계씩 실행하고 성공 또는 재시도 안내를 저장한다.
+     * 동시에 들어온 제재 요청을 막고 단계별 결과를 저장한다.
      */
-    private Result runStep(long id, Consumer<TicketingExplanationSanctionEntity> step) {
+    private Result withLockedSanction(long id, Consumer<TicketingExplanationSanctionEntity> step) {
 
         try {
             return transactions.execute(ignored -> {
-                TicketingExplanationSanctionEntity sanction = sanctions.findLockedByCaseId(id).orElseThrow(this::notFound);
-
-                try {
-                    step.accept(sanction);
-                } catch (ResponseStatusException failure) {
-                    sanction.recordFailure(failure.getReason());
-                }
+                TicketingExplanationSanctionEntity sanction = sanctions.findLockedByCaseId(id).orElseThrow(this::cancellationRequired);
+                step.accept(sanction);
 
                 return sanction.toResult();
             });
@@ -287,5 +313,13 @@ public class TicketingExplanationSanctionService {
     private ResponseStatusException notFound() {
 
         return new ResponseStatusException(HttpStatus.NOT_FOUND, "소명 건을 찾을 수 없습니다.");
+    }
+
+    /**
+     * 계정 정지 요청에서 예매 취소가 선행되어야 함을 안내한다.
+     */
+    private ResponseStatusException cancellationRequired() {
+
+        return new ResponseStatusException(HttpStatus.CONFLICT, "예매 취소를 완료한 뒤 계정을 정지할 수 있습니다.");
     }
 }

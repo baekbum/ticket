@@ -178,20 +178,31 @@ class TicketingDetectionLogControllerTest {
 
         authenticate("buyer", "ROLE_USER");
         authenticate("admin", "ROLE_ADMIN");
-        String url = "/api/v1/manage/ticketing-explanations/7/sanction";
-        String body = """
-                {"reservationId":31,"action":"CANCEL_RESERVATION","actor":"buyer"}
+        String url = "/api/v1/manage/ticketing-explanations/7";
+        String cancellation = """
+                {"reservationId":31,"actor":"buyer"}
+                """;
+        String suspension = """
+                {"suspendUntil":null,"actor":"buyer"}
                 """;
 
-        mvc.perform(put(url).header("Authorization", "Bearer buyer").contentType(MediaType.APPLICATION_JSON).content(body))
+        mvc.perform(put(url + "/reservation-cancellation").header("Authorization", "Bearer buyer")
+                        .contentType(MediaType.APPLICATION_JSON).content(cancellation))
+                .andExpect(status().isForbidden());
+        mvc.perform(put(url + "/account-suspension").header("Authorization", "Bearer buyer")
+                        .contentType(MediaType.APPLICATION_JSON).content(suspension))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(sanctions);
 
-        mvc.perform(put(url).header("Authorization", "Bearer admin").contentType(MediaType.APPLICATION_JSON).content(body))
+        mvc.perform(put(url + "/reservation-cancellation").header("Authorization", "Bearer admin")
+                        .contentType(MediaType.APPLICATION_JSON).content(cancellation))
                 .andExpect(status().isOk());
-        verify(sanctions).execute(7L, "admin",
-                new TicketingExplanationSanction.Execute(31L, TicketingExplanationSanction.Action.CANCEL_RESERVATION, null, null),
-                "Bearer admin");
+        verify(sanctions).cancelReservation(7L, "admin", new TicketingExplanationSanction.CancelReservation(31L, null), "Bearer admin");
+
+        mvc.perform(put(url + "/account-suspension").header("Authorization", "Bearer admin")
+                        .contentType(MediaType.APPLICATION_JSON).content(suspension))
+                .andExpect(status().isOk());
+        verify(sanctions).suspendAccount(7L, "admin", new TicketingExplanationSanction.SuspendAccount(null), "Bearer admin");
     }
 
     private void authenticate(String userId, String role) {

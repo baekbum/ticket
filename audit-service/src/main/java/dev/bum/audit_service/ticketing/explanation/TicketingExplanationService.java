@@ -26,7 +26,7 @@ import static dev.bum.audit_service.ticketing.explanation.TicketingExplanation.*
 @RequiredArgsConstructor
 public class TicketingExplanationService {
 
-    private final TicketingExplanationRepository cases;
+    private final TicketingExplanationRepository explanations;
     private final TicketingExplanationSanctionRepository sanctions;
     private final TicketingExplanationDetailsRepository details;
     private final TicketingDetectionLogJpaRepository detections;
@@ -41,8 +41,8 @@ public class TicketingExplanationService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "테스트 탐지 로그는 소명 건에 연결할 수 없습니다.");
         }
 
-        TicketingExplanationEntity explanation = cases.findByDetectionLogId(logId)
-                .orElseGet(() -> cases.save(new TicketingExplanationEntity(detection)));
+        TicketingExplanationEntity explanation = explanations.findByDetectionLogId(logId)
+                .orElseGet(() -> explanations.save(new TicketingExplanationEntity(detection)));
 
         if (explanation.getStatus() == Status.PENDING_REVIEW) {
             String note = request != null && StringUtils.hasText(request.note()) ? request.note().strip() : null;
@@ -55,7 +55,7 @@ public class TicketingExplanationService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public CustomPageResponse<Case> list(Long eventId, String userId, Status status, int page, int size) {
 
-        return response(cases.findAll((root, query, cb) -> {
+        return response(explanations.findAll((root, query, cb) -> {
             List<Predicate> conditions = new ArrayList<>();
 
             if (eventId != null) conditions.add(cb.equal(root.get("detectionLog").get("eventId"), eventId));
@@ -73,7 +73,7 @@ public class TicketingExplanationService {
 
         requireUser(userId);
 
-        return response(cases.findAll((root, query, cb) -> cb.and(
+        return response(explanations.findAll((root, query, cb) -> cb.and(
                 cb.equal(root.get("detectionLog").get("userId"), userId),
                 cb.isNotNull(root.get("explanationRequestedAt"))
         ), pageRequest(page, size, "explanationRequestedAt", "id")).map(TicketingExplanationEntity::toMyCase));
@@ -82,7 +82,7 @@ public class TicketingExplanationService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Detail detail(long id) {
 
-        TicketingExplanationEntity explanation = cases.findById(id).orElseThrow(this::notFound);
+        TicketingExplanationEntity explanation = explanations.findById(id).orElseThrow(this::notFound);
 
         return new Detail(
                 explanation.toCase(),
@@ -110,7 +110,7 @@ public class TicketingExplanationService {
 
         requireUser(userId);
 
-        TicketingExplanationEntity current = cases.findOwnedForUpdate(id, userId).orElseThrow(this::notFound);
+        TicketingExplanationEntity current = explanations.findOwnedForUpdate(id, userId).orElseThrow(this::notFound);
 
         requireState(current.getCurrentRound() == request.round()
                 && (current.getStatus() == Status.EXPLANATION_REQUESTED || current.getStatus() == Status.REEXPLANATION_REQUESTED));
@@ -129,7 +129,7 @@ public class TicketingExplanationService {
     @Transactional
     public Case review(long id, String actor, Review review) {
 
-        TicketingExplanationEntity current = cases.findLockedById(id).orElseThrow(this::notFound);
+        TicketingExplanationEntity current = explanations.findLockedById(id).orElseThrow(this::notFound);
 
         requireState(current.getCurrentRound() == review.round() && current.getStatus() == Status.EXPLANATION_SUBMITTED);
 
@@ -172,7 +172,7 @@ public class TicketingExplanationService {
 
         requireUser(userId);
 
-        return cases.findByIdAndDetectionLogUserIdAndExplanationRequestedAtIsNotNull(id, userId).orElseThrow(this::notFound);
+        return explanations.findByIdAndDetectionLogUserIdAndExplanationRequestedAtIsNotNull(id, userId).orElseThrow(this::notFound);
     }
 
     private PageRequest pageRequest(int page, int size, String... sort) {

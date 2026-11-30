@@ -116,7 +116,10 @@ CREATE TABLE IF NOT EXISTS ticketing_explanation_sanction (
     requested_at TIMESTAMPTZ NOT NULL,
     cancellation_completed_at TIMESTAMPTZ,
     suspension_completed_at TIMESTAMPTZ,
-    last_failure VARCHAR(300)
+    last_failure VARCHAR(300),
+    suspension_requested_by VARCHAR(50),
+    suspension_requested_at TIMESTAMPTZ,
+    suspension_failure VARCHAR(300)
 );
 
 CREATE TABLE IF NOT EXISTS ticketing_explanation_submission (
