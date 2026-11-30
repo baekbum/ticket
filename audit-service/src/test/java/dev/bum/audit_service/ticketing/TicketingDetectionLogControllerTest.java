@@ -1,14 +1,16 @@
 package dev.bum.audit_service.ticketing;
 
 import dev.bum.audit_service.security.SecurityConfig;
-import dev.bum.audit_service.ticketing.explanation.TicketingExplanationController;
-import dev.bum.audit_service.ticketing.explanation.TicketingExplanationCancellationTargetService;
-import dev.bum.audit_service.ticketing.explanation.TicketingExplanationManagementController;
-import dev.bum.audit_service.ticketing.explanation.TicketingExplanationSanction;
-import dev.bum.audit_service.ticketing.explanation.TicketingExplanationSanctionService;
-import dev.bum.audit_service.ticketing.explanation.TicketingExplanationService;
-import dev.bum.audit_service.ticketing.explanation.TicketingExplanation.SubmissionRequest;
-import dev.bum.audit_service.ticketing.explanation.TicketingExplanation.SelectCancellationTarget;
+import dev.bum.audit_service.ticketing.detection.controller.TicketingDetectionLogController;
+import dev.bum.audit_service.ticketing.detection.service.TicketingDetectionLogPersistenceService;
+import dev.bum.audit_service.ticketing.explanation.controller.TicketingExplanationController;
+import dev.bum.audit_service.ticketing.explanation.controller.TicketingExplanationManagementController;
+import dev.bum.audit_service.ticketing.explanation.dto.TicketingExplanation.SelectCancellationTarget;
+import dev.bum.audit_service.ticketing.explanation.dto.TicketingExplanation.SubmissionRequest;
+import dev.bum.audit_service.ticketing.explanation.dto.TicketingExplanationSanction;
+import dev.bum.audit_service.ticketing.explanation.service.TicketingExplanationCancellationTargetService;
+import dev.bum.audit_service.ticketing.explanation.service.TicketingExplanationSanctionService;
+import dev.bum.audit_service.ticketing.explanation.service.TicketingExplanationService;
 import dev.bum.common.feign.dto.CustomPageResponse;
 import dev.bum.common.jwt.JwtTokenProvider;
 import dev.bum.common.kafka.ticketing.TicketingDetectionType;

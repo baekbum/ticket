@@ -1,15 +1,20 @@
 package dev.bum.audit_service.ticketing;
 
+import dev.bum.audit_service.ticketing.detection.jpa.TicketingDetectionLogEntity;
+import dev.bum.audit_service.ticketing.detection.jpa.TicketingDetectionLogJpaRepository;
+import dev.bum.audit_service.ticketing.detection.service.TicketingDetectionLogPersistenceService;
+import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationEntity;
+import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import dev.bum.audit_service.config.KafkaConsumerConfig;
-import dev.bum.audit_service.kafka.TicketingDetectionLogConsumer;
-import dev.bum.audit_service.ticketing.explanation.TicketingExplanationCancellationTargetService;
-import dev.bum.audit_service.ticketing.explanation.TicketingExplanationSanction;
-import dev.bum.audit_service.ticketing.explanation.TicketingExplanationSanctionService;
-import dev.bum.audit_service.ticketing.explanation.TicketingExplanationService;
+import dev.bum.audit_service.ticketing.detection.kafka.TicketingDetectionLogConsumer;
+import dev.bum.audit_service.ticketing.explanation.service.TicketingExplanationCancellationTargetService;
+import dev.bum.audit_service.ticketing.explanation.dto.TicketingExplanationSanction;
+import dev.bum.audit_service.ticketing.explanation.service.TicketingExplanationSanctionService;
+import dev.bum.audit_service.ticketing.explanation.service.TicketingExplanationService;
 import dev.bum.common.feign.dto.CustomPageResponse;
 import dev.bum.common.kafka.dlt.KafkaDltSlackNotifier;
 import dev.bum.common.kafka.ticketing.TicketingDetectionLogEvent;
@@ -81,7 +86,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
-import static dev.bum.audit_service.ticketing.explanation.TicketingExplanation.*;
+import static dev.bum.audit_service.ticketing.explanation.dto.TicketingExplanation.*;
 
 @SpringJUnitConfig(TicketingDetectionLogConsumerIntegrationTest.Config.class)
 @TestPropertySource(properties = {
@@ -110,9 +115,9 @@ class TicketingDetectionLogConsumerIntegrationTest {
 
     @Configuration
     @EnableTransactionManagement
-    @EntityScan(basePackageClasses = TicketingDetectionLogEntity.class)
-    @EnableJpaRepositories(basePackageClasses = TicketingDetectionLogJpaRepository.class)
-    @ComponentScan(basePackageClasses = TicketingExplanationService.class,
+    @EntityScan(basePackageClasses = {TicketingDetectionLogEntity.class, TicketingExplanationEntity.class})
+    @EnableJpaRepositories(basePackageClasses = {TicketingDetectionLogJpaRepository.class, TicketingExplanationRepository.class})
+    @ComponentScan(basePackages = "dev.bum.audit_service.ticketing.explanation",
             excludeFilters = @ComponentScan.Filter(org.springframework.stereotype.Controller.class))
     @ImportAutoConfiguration({DataSourceAutoConfiguration.class, HibernateJpaAutoConfiguration.class,
             JdbcTemplateAutoConfiguration.class, JacksonAutoConfiguration.class, KafkaAutoConfiguration.class,

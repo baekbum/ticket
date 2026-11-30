@@ -1,4 +1,4 @@
-package dev.bum.audit_service.ticketing.explanation;
+package dev.bum.audit_service.ticketing.explanation.client;
 
 import dev.bum.common.feign.dto.CustomPageResponse;
 import dev.bum.common.service.ticket.reservation.dto.CancelReservationRequest;
@@ -21,7 +21,7 @@ import java.time.Duration;
 import java.util.function.Supplier;
 
 @Component
-class TicketingExplanationReservationClient {
+public class TicketingExplanationReservationClient {
 
     private static final String MANAGE_RESERVATIONS = "/api/v1/manage/reservation";
 
@@ -49,7 +49,7 @@ class TicketingExplanationReservationClient {
         refundClient = builder.requestFactory(refundFactory).build();
     }
 
-    CustomPageResponse<ReservationResponse> search(ReservationCondRequest condition, String authorization) {
+    public CustomPageResponse<ReservationResponse> search(ReservationCondRequest condition, String authorization) {
 
         return read(() -> client.post()
                 .uri(MANAGE_RESERVATIONS + "/select")
@@ -59,7 +59,7 @@ class TicketingExplanationReservationClient {
                 .body(new ParameterizedTypeReference<CustomPageResponse<ReservationResponse>>() {}));
     }
 
-    ReservationResponse find(long reservationId, String authorization) {
+    public ReservationResponse find(long reservationId, String authorization) {
 
         return read(() -> client.get()
                 .uri(MANAGE_RESERVATIONS + "/select/id/{id}", reservationId)
@@ -68,7 +68,7 @@ class TicketingExplanationReservationClient {
                 .body(ReservationResponse.class));
     }
 
-    ReservationDetailResponse findDetail(long reservationId, String authorization) {
+    public ReservationDetailResponse findDetail(long reservationId, String authorization) {
 
         return read(() -> client.get()
                 .uri(MANAGE_RESERVATIONS + "/select/detail/{id}", reservationId)
@@ -77,7 +77,7 @@ class TicketingExplanationReservationClient {
                 .body(ReservationDetailResponse.class));
     }
 
-    void cancel(long reservationId, CancelReservationRequest request, String authorization) {
+    public void cancel(long reservationId, CancelReservationRequest request, String authorization) {
 
         write(() -> client.put()
                 .uri(MANAGE_RESERVATIONS + "/cancel/id/{id}", reservationId)
@@ -87,7 +87,7 @@ class TicketingExplanationReservationClient {
                 .toBodilessEntity());
     }
 
-    void refund(long reservationId, CancelReservationRequest request, String authorization) {
+    public void refund(long reservationId, CancelReservationRequest request, String authorization) {
 
         write(() -> refundClient.post()
                 .uri(MANAGE_RESERVATIONS + "/{id}/refunds", reservationId)

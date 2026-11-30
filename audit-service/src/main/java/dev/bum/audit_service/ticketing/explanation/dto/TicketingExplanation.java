@@ -1,4 +1,4 @@
-package dev.bum.audit_service.ticketing.explanation;
+package dev.bum.audit_service.ticketing.explanation.dto;
 
 import dev.bum.common.kafka.ticketing.TicketingDetectionType;
 import jakarta.validation.constraints.NotBlank;
@@ -82,7 +82,7 @@ public final class TicketingExplanation {
             OffsetDateTime createdAt
     ) {
 
-        PublicHistory toPublicHistory() {
+        public PublicHistory toPublicHistory() {
 
             return new PublicHistory(action, round, note, detectedAt, createdAt);
         }

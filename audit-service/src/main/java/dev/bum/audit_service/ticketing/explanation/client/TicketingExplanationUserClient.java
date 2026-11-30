@@ -1,4 +1,4 @@
-package dev.bum.audit_service.ticketing.explanation;
+package dev.bum.audit_service.ticketing.explanation.client;
 
 import dev.bum.common.service.user.user.dto.UserResponse;
 import org.springframework.beans.factory.annotation.Value;
@@ -15,7 +15,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 
 @Component
-class TicketingExplanationUserClient {
+public class TicketingExplanationUserClient {
 
     private final RestClient client;
 
@@ -32,7 +32,7 @@ class TicketingExplanationUserClient {
         client = builder.baseUrl(userUrl).requestFactory(factory).build();
     }
 
-    void suspend(String userId, LocalDate until, String authorization) {
+    public void suspend(String userId, LocalDate until, String authorization) {
 
         try {
             UserResponse user = client.put()

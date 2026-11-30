@@ -1,6 +1,6 @@
-package dev.bum.audit_service.kafka;
+package dev.bum.audit_service.ticketing.detection.kafka;
 
-import dev.bum.audit_service.ticketing.TicketingDetectionLogPersistenceService;
+import dev.bum.audit_service.ticketing.detection.service.TicketingDetectionLogPersistenceService;
 import dev.bum.common.kafka.ticketing.TicketingDetectionLogEvent;
 import lombok.RequiredArgsConstructor;
 import org.springframework.kafka.annotation.KafkaListener;

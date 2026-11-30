@@ -1,6 +1,12 @@
-package dev.bum.audit_service.ticketing.explanation;
+package dev.bum.audit_service.ticketing.explanation.service;
 
-import dev.bum.audit_service.ticketing.TicketingDetectionLogEntity;
+import dev.bum.audit_service.ticketing.detection.jpa.TicketingDetectionLogEntity;
+import dev.bum.audit_service.ticketing.explanation.client.TicketingExplanationReservationClient;
+import dev.bum.audit_service.ticketing.explanation.client.TicketingExplanationUserClient;
+import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationEntity;
+import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationRepository;
+import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationSanctionEntity;
+import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationSanctionRepository;
 import dev.bum.common.service.ticket.payment.dto.RefundAccountRequest;
 import dev.bum.common.service.ticket.payment.enums.PaymentMethod;
 import dev.bum.common.service.ticket.reservation.dto.CancelReservationRequest;
@@ -22,8 +28,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 
-import static dev.bum.audit_service.ticketing.explanation.TicketingExplanation.Status.VIOLATION_CONFIRMED;
-import static dev.bum.audit_service.ticketing.explanation.TicketingExplanationSanction.*;
+import static dev.bum.audit_service.ticketing.explanation.dto.TicketingExplanation.Status.VIOLATION_CONFIRMED;
+import static dev.bum.audit_service.ticketing.explanation.dto.TicketingExplanationSanction.*;
 
 @Service
 public class TicketingExplanationSanctionService {

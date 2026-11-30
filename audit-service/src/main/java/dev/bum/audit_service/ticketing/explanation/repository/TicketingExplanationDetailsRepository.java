@@ -1,5 +1,6 @@
-package dev.bum.audit_service.ticketing.explanation;
+package dev.bum.audit_service.ticketing.explanation.repository;
 
+import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -12,10 +13,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-import static dev.bum.audit_service.ticketing.explanation.TicketingExplanation.*;
+import static dev.bum.audit_service.ticketing.explanation.dto.TicketingExplanation.*;
 
 @Repository
-class TicketingExplanationDetailsRepository {
+public class TicketingExplanationDetailsRepository {
 
     private final JdbcClient jdbc;
 
@@ -24,7 +25,7 @@ class TicketingExplanationDetailsRepository {
         this.jdbc = JdbcClient.create(jdbcTemplate);
     }
 
-    void record(TicketingExplanationEntity explanation, Action action, String actor, String note) {
+    public void record(TicketingExplanationEntity explanation, Action action, String actor, String note) {
 
         Long logId = (action == Action.REQUEST || action == Action.REQUEST_AGAIN) ? explanation.getDetectionLog().getId() : null;
 
@@ -41,7 +42,7 @@ class TicketingExplanationDetailsRepository {
                 .update();
     }
 
-    void submit(long caseId, int round, String body, List<AttachmentFile> attachments) {
+    public void submit(long caseId, int round, String body, List<AttachmentFile> attachments) {
 
         long submissionId = jdbc.sql("""
                 insert into ticketing_explanation_submission (case_id, round_number, body)
@@ -69,7 +70,7 @@ class TicketingExplanationDetailsRepository {
         }
     }
 
-    Optional<AttachmentFile> attachment(long caseId, long attachmentId) {
+    public Optional<AttachmentFile> attachment(long caseId, long attachmentId) {
 
         return jdbc.sql("""
                 select a.original_name, a.content_type, a.content
@@ -83,7 +84,7 @@ class TicketingExplanationDetailsRepository {
                 .optional();
     }
 
-    List<History> history(long caseId) {
+    public List<History> history(long caseId) {
 
         return jdbc.sql("""
                 select h.action, h.round_number as round, h.actor_id, h.note, h.detection_log_id,
@@ -97,7 +98,7 @@ class TicketingExplanationDetailsRepository {
                 .list();
     }
 
-    List<Submission> submissions(long caseId) {
+    public List<Submission> submissions(long caseId) {
 
         Map<Long, List<Attachment>> attachments = new HashMap<>();
 

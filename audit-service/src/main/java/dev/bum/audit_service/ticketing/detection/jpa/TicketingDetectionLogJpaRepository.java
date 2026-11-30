@@ -1,4 +1,4 @@
-package dev.bum.audit_service.ticketing;
+package dev.bum.audit_service.ticketing.detection.jpa;
 
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;

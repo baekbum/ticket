@@ -1,4 +1,4 @@
-package dev.bum.audit_service.ticketing.explanation;
+package dev.bum.audit_service.ticketing.explanation.jpa;
 
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
@@ -13,7 +13,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
 
-interface TicketingExplanationRepository extends JpaRepository<TicketingExplanationEntity, Long>,
+public interface TicketingExplanationRepository extends JpaRepository<TicketingExplanationEntity, Long>,
         JpaSpecificationExecutor<TicketingExplanationEntity> {
 
     @Override

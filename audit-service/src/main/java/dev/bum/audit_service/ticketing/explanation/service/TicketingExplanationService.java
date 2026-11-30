@@ -1,7 +1,12 @@
-package dev.bum.audit_service.ticketing.explanation;
+package dev.bum.audit_service.ticketing.explanation.service;
 
-import dev.bum.audit_service.ticketing.TicketingDetectionLogEntity;
-import dev.bum.audit_service.ticketing.TicketingDetectionLogJpaRepository;
+import dev.bum.audit_service.ticketing.detection.jpa.TicketingDetectionLogEntity;
+import dev.bum.audit_service.ticketing.detection.jpa.TicketingDetectionLogJpaRepository;
+import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationEntity;
+import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationRepository;
+import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationSanctionEntity;
+import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationSanctionRepository;
+import dev.bum.audit_service.ticketing.explanation.repository.TicketingExplanationDetailsRepository;
 import dev.bum.common.feign.dto.CustomPageResponse;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
@@ -20,7 +25,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
-import static dev.bum.audit_service.ticketing.explanation.TicketingExplanation.*;
+import static dev.bum.audit_service.ticketing.explanation.dto.TicketingExplanation.*;
 
 @Service
 @RequiredArgsConstructor

@@ -1,8 +1,10 @@
-package dev.bum.audit_service.ticketing.explanation;
+package dev.bum.audit_service.ticketing.explanation.controller;
 
-import dev.bum.audit_service.ticketing.explanation.TicketingExplanation.MyCase;
-import dev.bum.audit_service.ticketing.explanation.TicketingExplanation.MyDetail;
-import dev.bum.audit_service.ticketing.explanation.TicketingExplanation.SubmissionRequest;
+import dev.bum.audit_service.ticketing.explanation.dto.TicketingExplanation.MyCase;
+import dev.bum.audit_service.ticketing.explanation.dto.TicketingExplanation.MyDetail;
+import dev.bum.audit_service.ticketing.explanation.dto.TicketingExplanation.SubmissionRequest;
+import dev.bum.audit_service.ticketing.explanation.service.TicketingExplanationAttachments;
+import dev.bum.audit_service.ticketing.explanation.service.TicketingExplanationService;
 import dev.bum.common.feign.dto.CustomPageResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;

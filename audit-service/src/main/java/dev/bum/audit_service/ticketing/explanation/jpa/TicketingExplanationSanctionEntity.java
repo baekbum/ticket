@@ -1,4 +1,4 @@
-package dev.bum.audit_service.ticketing.explanation;
+package dev.bum.audit_service.ticketing.explanation.jpa;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -16,13 +16,13 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 
-import static dev.bum.audit_service.ticketing.explanation.TicketingExplanationSanction.*;
+import static dev.bum.audit_service.ticketing.explanation.dto.TicketingExplanationSanction.*;
 
 @Entity
 @Table(name = "ticketing_explanation_sanction")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-class TicketingExplanationSanctionEntity {
+public class TicketingExplanationSanctionEntity {
 
     // 소명 건 식별자. 소명 건당 제재는 하나다.
     @Id
@@ -76,7 +76,7 @@ class TicketingExplanationSanctionEntity {
     private String suspensionFailure;
 
     // 취소할 예매를 고정하고 접수 시각을 기록한다.
-    TicketingExplanationSanctionEntity(TicketingExplanationEntity explanation, long reservationId, String actor) {
+    public TicketingExplanationSanctionEntity(TicketingExplanationEntity explanation, long reservationId, String actor) {
 
         this.explanation = explanation;
         this.reservationId = reservationId;
@@ -85,27 +85,27 @@ class TicketingExplanationSanctionEntity {
     }
 
     // 취소 완료 시각을 저장하고 해당 단계의 실패 메시지를 지운다.
-    void cancellationCompleted() {
+    public void cancellationCompleted() {
 
         cancellationCompletedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
         lastFailure = null;
     }
 
     // 정지 완료 시각을 저장하고 해당 단계의 실패 메시지를 지운다.
-    void suspensionCompleted() {
+    public void suspensionCompleted() {
 
         suspensionCompletedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
         suspensionFailure = null;
     }
 
     // 취소 실패를 기록한다.
-    void recordCancellationFailure(String message) {
+    public void recordCancellationFailure(String message) {
 
         lastFailure = message;
     }
 
     // 계정 정지 요청과 종료일을 별도로 기록한다.
-    void requestSuspension(String actor, LocalDate until) {
+    public void requestSuspension(String actor, LocalDate until) {
 
         suspendUntil = until;
         suspensionRequestedBy = actor;
@@ -113,13 +113,13 @@ class TicketingExplanationSanctionEntity {
     }
 
     // 계정 정지 실패를 기록한다.
-    void recordSuspensionFailure(String message) {
+    public void recordSuspensionFailure(String message) {
 
         suspensionFailure = message;
     }
 
     // 환불 계좌를 제외한 관리자 표시용 제재 정보를 반환한다.
-    Result toResult() {
+    public Result toResult() {
 
         boolean cancelled = cancellationCompletedAt != null;
         boolean legacyCompletedSuspension = suspensionRequestedAt == null && suspensionCompletedAt != null;

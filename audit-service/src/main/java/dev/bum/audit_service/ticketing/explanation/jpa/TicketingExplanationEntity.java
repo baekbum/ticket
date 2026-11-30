@@ -1,6 +1,6 @@
-package dev.bum.audit_service.ticketing.explanation;
+package dev.bum.audit_service.ticketing.explanation.jpa;
 
-import dev.bum.audit_service.ticketing.TicketingDetectionLogEntity;
+import dev.bum.audit_service.ticketing.detection.jpa.TicketingDetectionLogEntity;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -8,13 +8,13 @@ import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 
-import static dev.bum.audit_service.ticketing.explanation.TicketingExplanation.*;
+import static dev.bum.audit_service.ticketing.explanation.dto.TicketingExplanation.*;
 
 @Getter
 @Entity
 @Table(name = "ticketing_explanation")
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-class TicketingExplanationEntity {
+public class TicketingExplanationEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -48,12 +48,12 @@ class TicketingExplanationEntity {
 
     private Instant cancellationTargetSelectedAt;
 
-    TicketingExplanationEntity(TicketingDetectionLogEntity detectionLog) {
+    public TicketingExplanationEntity(TicketingDetectionLogEntity detectionLog) {
 
         this.detectionLog = detectionLog;
     }
 
-    void transition(Action action, Status next, String actor, String note, Instant now) {
+    public void transition(Action action, Status next, String actor, String note, Instant now) {
 
         status = next;
 
@@ -69,7 +69,7 @@ class TicketingExplanationEntity {
         }
     }
 
-    Case toCase() {
+    public Case toCase() {
 
         return new Case(
                 id,
@@ -87,7 +87,7 @@ class TicketingExplanationEntity {
         );
     }
 
-    MyCase toMyCase() {
+    public MyCase toMyCase() {
 
         return new MyCase(
                 id,
@@ -100,14 +100,14 @@ class TicketingExplanationEntity {
         );
     }
 
-    CancellationTarget toCancellationTarget() {
+    public CancellationTarget toCancellationTarget() {
 
         return cancellationReservationId == null ? null
                 : new CancellationTarget(cancellationReservationId, cancellationTargetSelectedBy, cancellationTargetSelectedAt);
     }
 
     // 관리자가 확인한 예매와 지정 이력을 기록한다.
-    void selectCancellationTarget(long reservationId, String actor, Instant selectedAt) {
+    public void selectCancellationTarget(long reservationId, String actor, Instant selectedAt) {
 
         cancellationReservationId = reservationId;
         cancellationTargetSelectedBy = actor;

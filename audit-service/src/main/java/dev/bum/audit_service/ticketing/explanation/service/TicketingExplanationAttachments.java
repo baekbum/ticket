@@ -1,4 +1,4 @@
-package dev.bum.audit_service.ticketing.explanation;
+package dev.bum.audit_service.ticketing.explanation.service;
 
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
@@ -20,9 +20,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-import static dev.bum.audit_service.ticketing.explanation.TicketingExplanation.AttachmentFile;
+import static dev.bum.audit_service.ticketing.explanation.dto.TicketingExplanation.AttachmentFile;
 
-final class TicketingExplanationAttachments {
+public final class TicketingExplanationAttachments {
 
     private static final int LIMIT = 3;
     private static final long MAX_BYTES = 3 * 1024 * 1024L;
@@ -105,7 +105,7 @@ final class TicketingExplanationAttachments {
         return name + "." + format;
     }
 
-    static ResponseEntity<byte[]> response(AttachmentFile file) {
+    public static ResponseEntity<byte[]> response(AttachmentFile file) {
 
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
