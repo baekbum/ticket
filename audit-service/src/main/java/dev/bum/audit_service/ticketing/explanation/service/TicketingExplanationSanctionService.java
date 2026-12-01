@@ -6,7 +6,6 @@ import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationEntit
 import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationRepository;
 import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationSanctionEntity;
 import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationSanctionRepository;
-import dev.bum.common.service.ticket.payment.dto.RefundAccountRequest;
 import dev.bum.common.service.ticket.payment.enums.PaymentMethod;
 import dev.bum.common.service.ticket.reservation.dto.CancelReservationRequest;
 import dev.bum.common.service.ticket.reservation.dto.ReservationDetailResponse;
@@ -77,7 +76,7 @@ public class TicketingExplanationSanctionService {
 
         return withLockedSanction(id, sanction -> {
             try {
-                cancel(sanction, request.refundAccount(), authorization);
+                cancel(sanction, authorization);
             } catch (ResponseStatusException failure) {
                 sanction.recordCancellationFailure(failure.getReason());
             }
@@ -120,7 +119,7 @@ public class TicketingExplanationSanctionService {
     /**
      * 입금 대기 건을 취소하거나 결제된 잔여 티켓을 환불하고 전체 취소 상태를 확인한다.
      */
-    private void cancel(TicketingExplanationSanctionEntity sanction, RefundAccountRequest account, String authorization) {
+    private void cancel(TicketingExplanationSanctionEntity sanction, String authorization) {
 
         if (sanction.getCancellationCompletedAt() != null) {
             return;
@@ -142,10 +141,6 @@ public class TicketingExplanationSanctionService {
         boolean pendingPayment = current == ReservationStatus.PENDING_PAYMENT;
         boolean accountRequired = requiresRefundAccount(detail, current);
 
-        if (accountRequired && account == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "무통장 환불에 사용할 계좌를 입력해주세요.");
-        }
-
         String ticketStatus = pendingPayment ? TicketStatus.PENDING_PAYMENT.name() : TicketStatus.PAID.name();
         List<Long> ticketIds = detail.getTickets().stream()
                 .filter(ticket -> ticketStatus.equals(ticket.getStatus()))
@@ -160,10 +155,12 @@ public class TicketingExplanationSanctionService {
                 .userId(detail.getReservation().getUserId())
                 .eventId(detail.getReservation().getEventId())
                 .selectedTicketIdList(ticketIds)
-                .refundAccount(accountRequired ? account : null)
                 .build();
 
-        if (pendingPayment) {
+        if (accountRequired) {
+            reservations.cancelWithDeferredRefund(id, sanction.getCaseId(), detail.getReservation().getUserId(),
+                    detail.getReservation().getEventId(), authorization);
+        } else if (pendingPayment) {
             reservations.cancel(id, request, authorization);
         } else {
             reservations.refund(id, request, authorization);

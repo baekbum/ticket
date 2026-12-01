@@ -39,6 +39,20 @@ public class PaymentRefundProcess {
     @JoinColumn(name = "refund_id", nullable = false, unique = true)
     private PaymentRefund refund;
 
+    @Column(updatable = false, unique = true)
+    private Long sanctionCaseId;
+
+    @Column(length = 300)
+    private String sanctionRefundFailure;
+
+    public void bindSanction(long caseId) {
+        sanctionCaseId = caseId;
+    }
+
+    public void recordSanctionRefundFailure(String reason) {
+        sanctionRefundFailure = reason;
+    }
+
     // 결제 환불 처리 상태.
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)

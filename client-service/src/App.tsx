@@ -448,6 +448,8 @@ function getUrlForPage(page: Page, href = window.location.href) {
     url.searchParams.delete('noticeId');
   }
 
+  if (page !== 'login' && page !== 'myTicket') url.searchParams.delete('explanationId');
+
   if (page === 'home') {
     url.searchParams.delete('page');
     url.searchParams.delete('eventGroupCode');
@@ -1141,7 +1143,8 @@ function App() {
         />
       )}
       {page === 'bookingWindow' && !customAlert?.returnToLoginOnDismiss && <BookingWindowPage />}
-      {page === 'login' && <LoginPage onLoginSuccess={setLoginUserName} onNavigate={navigateToPage} />}
+      {page === 'login' && <LoginPage onLoginSuccess={setLoginUserName} onNavigate={navigateToPage}
+        afterLogin={new URLSearchParams(window.location.search).has('explanationId') ? 'myTicket' : 'home'} />}
       {page === 'signup' && <SignupPage onNavigate={navigateToPage} />}
       {page === 'findId' && <FindIdPage onNavigate={navigateToPage} />}
       {page === 'findPassword' && <FindPasswordPage onNavigate={navigateToPage} />}
@@ -3995,8 +3998,10 @@ function ArrowIcon({ direction }: { direction: 'left' | 'right' }) {
 function LoginPage({
   onLoginSuccess,
   onNavigate,
+  afterLogin,
 }: {
   onLoginSuccess: (name: string) => void;
+  afterLogin: Page;
   onNavigate: (page: Page) => void;
 }) {
   const [loginForm, setLoginForm] = useState<LoginForm>(initialLoginForm);
@@ -4045,7 +4050,7 @@ function LoginPage({
       }
 
       onLoginSuccess(userName);
-      onNavigate('home');
+      onNavigate(afterLogin);
     } catch (error) {
       alert(error instanceof Error ? error.message : '로그인에 실패했습니다.');
     } finally {

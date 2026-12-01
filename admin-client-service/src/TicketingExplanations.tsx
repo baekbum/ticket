@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { adminFetch } from './api';
 import CancellationReservationPicker, { type CancellationTarget } from './CancellationReservationPicker';
 import TicketingSanctionPanel, { type SanctionResult } from './TicketingSanctionPanel';
@@ -59,27 +59,82 @@ function Status({ value }: { value: string }) {
   return <span className={`explanation-status status-${statusClass}`}>{statuses[value] ?? value}</span>;
 }
 
-function PopupDialog({ title, wide, busy, onClose, children }: {
-  title: string; wide?: boolean; busy: boolean; onClose: () => void; children: ReactNode;
+function PopupDialog({ title, variant, busy, onClose, children }: {
+  title: string; variant?: 'wide' | 'attachment'; busy: boolean; onClose: () => void; children: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
 
   useEffect(() => {
     const element = dialog.current;
     if (element && !element.open) element.showModal();
   }, []);
 
-  return <dialog ref={dialog} className={`detection-dialog explanation-modal${wide ? ' explanation-modal-wide' : ''}`}
-    aria-labelledby="explanation-popup-title" onClose={onClose} onCancel={event => { if (busy) event.preventDefault(); }}
+  return <dialog ref={dialog} className={`detection-dialog explanation-modal${variant ? ` explanation-modal-${variant}` : ''}`}
+    aria-labelledby={titleId} onClose={onClose} onCancel={event => { if (busy) event.preventDefault(); }}
+    onKeyDown={event => {
+      if (variant === 'attachment' && event.key === 'Escape' && !event.defaultPrevented) {
+        event.preventDefault();
+        event.currentTarget.close();
+      }
+    }}
     onClick={event => { if (!busy && event.target === event.currentTarget) event.currentTarget.close(); }}>
     <div className="explanation-modal-frame">
       <header className="explanation-modal-header">
-        <h2 id="explanation-popup-title">{title}</h2>
+        <h2 id={titleId}>{title}</h2>
         <button type="button" onClick={() => dialog.current?.close()} disabled={busy}>닫기</button>
       </header>
       {children}
     </div>
   </dialog>;
+}
+
+function AttachmentPreview({ path, file, onClose }: { path: string; file: Attachment; onClose: () => void }) {
+  const [attachment, setAttachment] = useState<{ url: string; image: boolean } | null>(null);
+  const [error, setError] = useState('');
+  const [imageFailed, setImageFailed] = useState(false);
+  const [revision, setRevision] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let url: string | undefined;
+    setAttachment(null);
+    setError('');
+    setImageFailed(false);
+
+    void adminFetch(path, { signal: controller.signal }).then(async response => {
+      if (!response.ok) throw new Error('첨부 파일을 불러오지 못했습니다.');
+      const blob = await response.blob();
+      if (controller.signal.aborted) return;
+
+      url = URL.createObjectURL(blob);
+      setAttachment({ url, image: blob.type === 'image/png' || blob.type === 'image/jpeg' });
+    }).catch(failure => {
+      if (!controller.signal.aborted) setError(message(failure));
+    });
+
+    return () => {
+      controller.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [path, revision]);
+
+  return <PopupDialog title={file.originalName} variant="attachment" busy={false} onClose={onClose}>
+    <div className="explanation-attachment-content">
+      {error ? <div role="alert">
+        <p>{error}</p>
+        <button type="button" onClick={() => setRevision(value => value + 1)}>다시 시도</button>
+      </div> : !attachment ? <p role="status">스크린샷을 불러오는 중입니다.</p>
+        : attachment.image && !imageFailed
+          ? <img src={attachment.url} alt={file.originalName} onError={() => setImageFailed(true)} />
+          : <p role="status">이미지를 표시할 수 없습니다. 파일을 다운로드해 확인할 수 있습니다.</p>}
+    </div>
+    <footer className="explanation-attachment-footer">
+      {attachment
+        ? <a className="explanation-attachment-download" href={attachment.url} download={file.originalName}>다운로드</a>
+        : <button type="button" className="detection-primary" disabled>다운로드</button>}
+    </footer>
+  </PopupDialog>;
 }
 
 function LogSummary({ eventId, userId, detectionType, detectedAt }: {
@@ -161,11 +216,14 @@ function DetailPopup({ id, onClose, onChanged, onOpenUser }: {
   const [busy, setBusy] = useState(false);
   const [sanctionBusy, setSanctionBusy] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [previewFile, setPreviewFile] = useState<Attachment | null>(null);
+  const [cancellationToConfirm, setCancellationToConfirm] = useState<number | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     setDetail(null);
     setLog(null);
+    setCancellationToConfirm(null);
     setLoadError('');
     setEvidenceError('');
 
@@ -205,23 +263,6 @@ function DetailPopup({ id, onClose, onChanged, onOpenUser }: {
     }
   }
 
-  async function download(file: Attachment) {
-    try {
-      const response = await adminFetch(`${endpoint}/${id}/attachments/${file.id}`);
-      if (!response.ok) throw new Error('첨부 파일을 다운로드하지 못했습니다.');
-
-      const url = URL.createObjectURL(await response.blob());
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = file.originalName;
-      link.click();
-
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (failure) {
-      setError(message(failure));
-    }
-  }
-
   const currentRound = detail?.explanation.currentRound;
   const selectedRound = round ?? currentRound;
   const rounds = detail ? [...new Set([
@@ -235,8 +276,9 @@ function DetailPopup({ id, onClose, onChanged, onOpenUser }: {
   const request = history.find(item => item.action === 'REQUEST' || item.action === 'REQUEST_AGAIN');
 
   const canReview = detail?.explanation.status === 'EXPLANATION_SUBMITTED' && selectedRound === currentRound;
+  const confirmingSelection = cancellationToConfirm !== null && detail?.cancellationTarget?.reservationId === cancellationToConfirm;
 
-  return <PopupDialog title={`소명 상세 · #${id}`} wide busy={busy || sanctionBusy} onClose={onClose}>
+  const detailDialog = <PopupDialog title={`소명 상세 · #${id}`} variant="wide" busy={busy || sanctionBusy} onClose={onClose}>
     {loadError ? <p className="explanation-placeholder detection-error" role="alert">{loadError}{' '}
       <button type="button" onClick={() => setRevision(value => value + 1)}>다시 조회</button></p>
       : !detail ? <p className="explanation-placeholder" role="status">소명 상세를 불러오는 중입니다.</p>
@@ -278,44 +320,54 @@ function DetailPopup({ id, onClose, onChanged, onOpenUser }: {
                     <p className="explanation-note">{submission.body}</p>
                     {submission.attachments.length > 0 && <ul className="explanation-files">
                       {submission.attachments.map(file => <li key={file.id}>
-                        <button type="button" onClick={() => void download(file)}>
-                          <i className="ti ti-paperclip" aria-hidden="true" /> {file.originalName} 다운로드
+                        <button type="button" aria-haspopup="dialog" onClick={() => setPreviewFile(file)}>
+                          <i className="ti ti-paperclip" aria-hidden="true" /> {file.originalName} 미리보기
                         </button>
                       </li>)}
                     </ul>}
                   </> : <p className="explanation-muted">사용자 답변을 기다리고 있습니다.</p>}
                 </section>
               </div>
-              <details className="explanation-evidence">
-                <summary>탐지 근거 · 로그 #{detail.explanation.detectionLogId}</summary>
-                {log && (Object.keys(log.evidence ?? {}).length > 0
-                  ? <pre>{JSON.stringify(log.evidence, null, 2)}</pre> : <p>추가로 기록된 근거가 없습니다.</p>)}
-                {evidenceError && <p className="detection-error" role="alert">{evidenceError}</p>}
-              </details>
-              {history.some(item => item !== request) && <details className="explanation-evidence">
-                <summary>처리 이력</summary>
-                <ul className="explanation-history">{history.filter(item => item !== request).map((item, index) => <li key={index}>
-                  <strong>{actions[item.action] ?? item.action}</strong> · {item.actorId} · {date(item.createdAt)}
-                  {item.note && <p className="explanation-note">{item.note}</p>}
-                </li>)}</ul>
-              </details>}
-              {detail.explanation.status === 'VIOLATION_CONFIRMED' && <>
-                {!detail.sanction && !sanctionBusy && <CancellationReservationPicker
-                  caseId={id} userId={detail.explanation.userId} eventId={detail.explanation.eventId} target={detail.cancellationTarget}
-                  onSelected={cancellationTarget => setDetail(previous => previous && { ...previous, cancellationTarget })}
-                  onReload={() => setRevision(value => value + 1)} />}
-                <div className="explanation-actions explanation-actions-end">
+              <section className="explanation-records" aria-label="탐지 및 처리 기록">
+                <details className="explanation-evidence">
+                  <summary>탐지 근거 · 로그 #{detail.explanation.detectionLogId}</summary>
+                  {log && (Object.keys(log.evidence ?? {}).length > 0
+                    ? <pre>{JSON.stringify(log.evidence, null, 2)}</pre> : <p>추가로 기록된 근거가 없습니다.</p>)}
+                  {evidenceError && <p className="detection-error" role="alert">{evidenceError}</p>}
+                </details>
+                {history.some(item => item !== request) && <details className="explanation-evidence">
+                  <summary>처리 이력</summary>
+                  <ul className="explanation-history">{history.filter(item => item !== request).map((item, index) => <li key={index}>
+                    <strong>{actions[item.action] ?? item.action}</strong> · {item.actorId} · {date(item.createdAt)}
+                    {item.note && <p className="explanation-note">{item.note}</p>}
+                  </li>)}</ul>
+                </details>}
+              </section>
+              {detail.explanation.status === 'VIOLATION_CONFIRMED' && <section className="explanation-enforcement" aria-labelledby="explanation-enforcement-title">
+                <header className="explanation-enforcement-header">
+                  <h4 id="explanation-enforcement-title">제재 처리</h4>
                   <button type="button" disabled={sanctionBusy} onClick={() => onOpenUser(detail.explanation.userId)}>사용자 관리에서 보기</button>
-                </div>
-                {detail.cancellationTarget && <TicketingSanctionPanel
+                </header>
+                {!detail.sanction && !confirmingSelection && !sanctionBusy && <CancellationReservationPicker
+                  caseId={id} userId={detail.explanation.userId} eventId={detail.explanation.eventId} target={detail.cancellationTarget}
+                  onSelected={cancellationTarget => {
+                    setDetail(previous => previous && { ...previous, cancellationTarget });
+                    setCancellationToConfirm(cancellationTarget.reservationId);
+                  }}
+                  onReload={() => setRevision(value => value + 1)} />}
+                {detail.cancellationTarget && (detail.sanction || confirmingSelection) && <TicketingSanctionPanel
                   key={detail.cancellationTarget.reservationId}
                   caseId={id}
                   reservationId={detail.cancellationTarget.reservationId}
                   result={detail.sanction}
-                  onResult={sanction => setDetail(previous => previous && { ...previous, sanction })}
+                  onBack={confirmingSelection ? () => setCancellationToConfirm(null) : undefined}
+                  onResult={sanction => {
+                    setDetail(previous => previous && { ...previous, sanction });
+                    setCancellationToConfirm(null);
+                  }}
                   onBusy={setSanctionBusy}
                   onReload={() => setRevision(value => value + 1)} />}
-              </>}
+              </section>}
             </div>
             {error && <p className="explanation-action-error detection-error" role="alert">{error}{' '}
               <button type="button" onClick={() => { setError(''); setRevision(value => value + 1); }}>다시 조회</button></p>}
@@ -336,6 +388,12 @@ function DetailPopup({ id, onClose, onChanged, onOpenUser }: {
         </div>
       </>}
   </PopupDialog>;
+
+  return <>
+    {detailDialog}
+    {previewFile && <AttachmentPreview path={`${endpoint}/${id}/attachments/${previewFile.id}`} file={previewFile}
+      onClose={() => setPreviewFile(null)} />}
+  </>;
 }
 
 export default function TicketingExplanations({ initialId, initialLogId, onClearInitialPopup, onOpenUser }: {

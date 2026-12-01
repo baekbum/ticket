@@ -252,6 +252,18 @@ public class PaymentRefundProcessService {
         try {
             Payment payment = process.getPayment();
             Reservation reservation = process.getReservation();
+            if (process.getSanctionCaseId() != null) {
+                if (reservation.getStatus() != ReservationStatus.CANCELLED) {
+                    throw new IllegalStateException("제재 예매 취소가 확인되지 않았습니다.");
+                }
+
+                if (applyPaymentRefund) {
+                    applyPaymentRefund(payment, process);
+                }
+                savePaymentRefundHistory(process, payment);
+                process.localSucceeded();
+                return;
+            }
             List<Ticket> selectedTickets = selectProcessTickets(process, reservation);
             CancellationTicketValidator.validate(reservation, selectedTickets);
 

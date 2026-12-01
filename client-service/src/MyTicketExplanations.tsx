@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import type { createAuthenticatedRequest } from './authenticatedRequest';
 import { ticketAssetUrl } from './ticketAssetUrl';
+import ExplanationRefund from './ExplanationRefund';
 import './MyTicketExplanations.css';
 
 const endpoint = '/audit/api/v1/ticketing-explanations/me';
@@ -35,6 +36,7 @@ type EventInfo = { title: string; posterUrl?: string | null; venue?: string | nu
 type Attachment = { id: number; originalName: string };
 type Detail = {
   explanation: Row;
+  cancelledReservationId: number | null;
   history: { action: string; round: number; note: string | null; createdAt: string }[];
   submissions: { id: number; round: number; body: string; submittedAt: string; attachments: Attachment[] }[];
 };
@@ -212,6 +214,8 @@ function ExplanationDialog({ row, event, request, onClose, onSubmitted }: {
             })}</ul>
           </nav>
           <div className="my-explanation-dialog-content">
+            {detail.cancelledReservationId && <ExplanationRefund caseId={row.id} reservationId={detail.cancelledReservationId}
+              request={request} onBusy={setBusy} />}
             <h3>{activeRound > 0 ? `${activeRound}차 소명 상세` : '소명 상세'}</h3>
             <div className="my-explanation-conversation">
               <section className="my-explanation-message my-explanation-message-request" aria-labelledby="my-explanation-request-title">
@@ -265,12 +269,13 @@ function ExplanationDialog({ row, event, request, onClose, onSubmitted }: {
               </section>
             </div>
             {error && <p className="my-explanation-error" role="alert">{error}</p>}
-            {decisions.length > 0 && <ul className="my-explanation-decisions">
-              {decisions.map((entry, index) => <li key={index}>
+            {decisions.length > 0 && <section className="my-explanation-decisions" aria-labelledby="my-explanation-decision-title">
+              <h4 id="my-explanation-decision-title">소명 검토 결과</h4>
+              <ul>{decisions.map((entry, index) => <li key={index}>
                 <strong>{actions[entry.action]}</strong> <time dateTime={entry.createdAt}>{date(entry.createdAt)}</time>
                 {entry.note && <p className="my-explanation-text">{entry.note}</p>}
-              </li>)}
-            </ul>}
+              </li>)}</ul>
+            </section>}
           </div>
         </div>}
     </div>
@@ -281,7 +286,9 @@ export default function MyTicketExplanations({ request }: { request: Request }) 
   const [list, setList] = useState<Page | null>(null);
   const [page, setPage] = useState(0);
   const [events, setEvents] = useState<Record<number, EventInfo>>({});
-  const [selected, setSelected] = useState<number | null>(null);
+  const [selected, setSelected] = useState<number | null>(() => Number(new URLSearchParams(window.location.search).get('explanationId')) || null);
+  const [linkedRow, setLinkedRow] = useState<Row | null>(null);
+  const [linkError, setLinkError] = useState('');
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
 
@@ -309,10 +316,24 @@ export default function MyTicketExplanations({ request }: { request: Request }) 
     return () => controller.abort();
   }, [page, request, revision]);
 
-  const selectedRow = list?.content.find(item => item.id === selected);
+  const listedRow = list?.content.find(item => item.id === selected);
+  useEffect(() => {
+    if (!selected || listedRow) return;
+    const controller = new AbortController();
+    setLinkError('');
+    void request<Detail>(`${endpoint}/${selected}`, { signal: controller.signal }).then(detail => {
+      if (!controller.signal.aborted) setLinkedRow(detail.explanation);
+    }).catch(() => {
+      if (!controller.signal.aborted) setLinkError('안내 링크의 소명 건을 열 수 없습니다.');
+    });
+    return () => controller.abort();
+  }, [listedRow, request, selected]);
+
+  const selectedRow = listedRow ?? (linkedRow?.id === selected ? linkedRow : null);
 
   return <section className="my-explanations" aria-labelledby="my-explanations-heading">
     <h2 id="my-explanations-heading">소명 내역</h2>
+    {linkError && <p role="alert">{linkError}</p>}
     {error ? <div className="my-ticket-state" role="alert"><p>{error}</p>
       <button type="button" onClick={() => setRevision(value => value + 1)}>다시 조회</button></div>
       : !list ? <p className="my-ticket-state" role="status">소명 내역을 불러오는 중입니다.</p>

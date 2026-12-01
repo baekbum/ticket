@@ -138,6 +138,6 @@ public final class TicketingExplanation {
     ) {
     }
 
-    public record MyDetail(MyCase explanation, List<PublicHistory> history, List<Submission> submissions) {
+    public record MyDetail(MyCase explanation, List<PublicHistory> history, List<Submission> submissions, Long cancelledReservationId) {
     }
 }

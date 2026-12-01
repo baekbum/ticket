@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
 
 @FeignClient(name = "ticketing-explanation-reservation-client",
         url = "${app.ticketing-explanation.ticket-url:http://localhost:8082}", path = "/api/v1/manage/reservation")
@@ -42,6 +43,15 @@ public interface TicketingExplanationReservationFeignClient {
     ResponseEntity<Void> refund(
             @PathVariable("id") long id,
             @RequestBody CancelReservationRequest request,
+            @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization
+    );
+
+    @PutMapping("/{id}/sanction-refunds/{caseId}")
+    ResponseEntity<Void> cancelWithDeferredRefund(
+            @PathVariable("id") long id,
+            @PathVariable("caseId") long caseId,
+            @RequestParam("userId") String userId,
+            @RequestParam("eventId") long eventId,
             @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization
     );
 }

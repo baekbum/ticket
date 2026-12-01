@@ -47,6 +47,10 @@ public class TicketingExplanationReservationClient {
         write(() -> client.refund(reservationId, request, authorization));
     }
 
+    public void cancelWithDeferredRefund(long reservationId, long caseId, String userId, long eventId, String authorization) {
+        write(() -> client.cancelWithDeferredRefund(reservationId, caseId, userId, eventId, authorization));
+    }
+
     private void write(Runnable command) {
 
         try {

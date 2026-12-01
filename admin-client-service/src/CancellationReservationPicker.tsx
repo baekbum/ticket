@@ -45,7 +45,6 @@ export default function CancellationReservationPicker({ caseId, userId, eventId,
 
   const [saveError, setSaveError] = useState<Failure | null>(null);
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
   const [userName, setUserName] = useState('');
   const [eventTitle, setEventTitle] = useState('');
 
@@ -109,7 +108,6 @@ export default function CancellationReservationPicker({ caseId, userId, eventId,
 
     setSaving(true);
     setSaveError(null);
-    setSaved(false);
 
     try {
       const response = await adminFetch(`${path}/cancellation-target`, {
@@ -125,7 +123,6 @@ export default function CancellationReservationPicker({ caseId, userId, eventId,
 
       onSelected(await response.json() as CancellationTarget);
       setChoice(null);
-      setSaved(true);
     } catch {
       setSaveError({ message: '취소 대상을 저장하지 못했습니다. 다시 시도해주세요.' });
     } finally {
@@ -154,11 +151,16 @@ export default function CancellationReservationPicker({ caseId, userId, eventId,
             <tbody>{list.content.map(item => <tr key={item.reservationId} className={current === item.reservationId ? 'is-selected' : ''}>
               <td><input type="radio" name={`cancellation-target-${caseId}`} checked={current === item.reservationId}
                 disabled={!canSelect(item)} aria-label={`예매 ${item.reservationId} 취소 대상으로 선택`}
-                onChange={() => { setChoice(item); setSaveError(null); setSaved(false); }} /></td>
+                onChange={() => { setChoice(item); setSaveError(null); }} /></td>
               <td><strong>#{item.reservationId}</strong>{item.orderId && <small>{item.orderId}</small>}</td>
               <td>{item.reservedDate ?? '—'}</td>
               <td>{item.ticketCount}매</td>
-              <td>{item.status ? statuses[item.status] ?? item.status : '—'}{!canSelect(item) && <small>선택 불가</small>}</td>
+              <td>
+                <span className={item.status === 'CANCELLED' ? 'explanation-reservation-cancelled' : undefined}>
+                  {item.status ? statuses[item.status] ?? item.status : '—'}
+                </span>
+                {!canSelect(item) && <small className="explanation-reservation-unavailable">선택 불가</small>}
+              </td>
             </tr>)}</tbody>
           </table>
         </div>
@@ -169,12 +171,11 @@ export default function CancellationReservationPicker({ caseId, userId, eventId,
         </nav>}
       </fieldset>}
     <div className="explanation-reservation-actions explanation-actions">
-      {saved && <span role="status">취소 대상을 저장했습니다.</span>}
       {saveError && <span className="detection-error" role="alert">{saveError.message}</span>}
       {saveError?.needsReload && <button type="button" onClick={onReload}>다시 조회</button>}
       <button type="button" className="detection-primary" disabled={!available.length
         || saving || saveError?.needsReload} onClick={() => void saveTarget()}>
-        {saving ? '저장 중' : '티켓 취소'}
+        {saving ? '확인 중' : '티켓 취소'}
       </button>
     </div>
   </section>;

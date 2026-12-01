@@ -174,6 +174,10 @@ public class ReservationCancellationService {
     /**
      * 취소 결과를 예매, 티켓과 결제에 반영한다.
      */
+    public void cancelSanctionTickets(Reservation reservation, List<Ticket> selectedTickets) {
+        applyLocalCancellation(reservation, selectedTickets, true, true);
+    }
+
     private void applyLocalCancellation(
             Reservation reservation,
             List<Ticket> selectedTickets,

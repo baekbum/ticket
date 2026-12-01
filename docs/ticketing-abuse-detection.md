@@ -62,18 +62,22 @@
 | 취소 대상 후보 | `GET /audit/api/v1/manage/ticketing-explanations/{id}/reservation-candidates` | `page`, `size` |
 | 취소 대상 저장 | `PUT /audit/api/v1/manage/ticketing-explanations/{id}/cancellation-target` | `reservationId`, 화면에 마지막으로 표시된 `expectedReservationId` |
 | 제재 실행 전 확인 | `GET /audit/api/v1/manage/ticketing-explanations/{id}/sanction-preview` | 선택된 예매 상태와 무통장 환불 계좌 입력 여부 |
-| 예매 취소·환불 | `PUT /audit/api/v1/manage/ticketing-explanations/{id}/reservation-cancellation` | `reservationId`, 결제된 무통장 예매의 `refundAccount` |
+| 예매 취소 | `PUT /audit/api/v1/manage/ticketing-explanations/{id}/reservation-cancellation` | `reservationId` |
+| 제재 환불 조회·실행 | `GET /ticket/api/v1/manage/reservation/{reservationId}/sanction-refunds/{caseId}`, 같은 경로 뒤 `POST /execute` | 기존 환불 요청 ID를 재사용 |
+| 본인 제재 환불 계좌 제출 | `PUT /ticket/api/v1/reservation/{reservationId}/sanction-refunds/{caseId}/account` | 본인 인증과 `bankCompany`, `accountNumber`, `accountHolder` |
 | 본인 목록·상세 | `GET /audit/api/v1/ticketing-explanations/me`, `GET /audit/api/v1/ticketing-explanations/me/{id}` | 목록 페이지 `page`, `size` |
 | 소명 제출 | `POST /audit/api/v1/ticketing-explanations/me/{id}/submissions` | multipart의 JSON `submission` (`round`, `body`) 및 선택 사항인 `files` |
 | 첨부 다운로드 | 관리자·사용자 상세 경로 뒤 `/attachments/{attachmentId}` | 소명 ID와 첨부 ID |
 
-제출과 판정에는 상세 조회의 `currentRound`를 사용한다. 상태나 회차가 바뀐 요청은 HTTP 409를 반환한다. 사용자는 본인에게 요청된 건과 해당 첨부만 조회할 수 있다. 관리자는 반려 상세에서 취소 가능 예매를 선택하고 **예매 취소**를 확정한다. **사용자 관리에서 보기**를 누르면 해당 사용자 ID로 조회한 결과가 표시되며 계정 정지는 그 메뉴에서 처리한다.
+제출과 판정에는 상세 조회의 `currentRound`를 사용한다. 상태나 회차가 바뀐 요청은 HTTP 409를 반환한다. 사용자는 본인에게 요청된 건과 해당 첨부만 조회할 수 있다. 관리자는 반려 상세에서 취소 가능 예매를 선택하고 **티켓 취소**를 확정한다. **사용자 관리에서 보기**를 누르면 해당 사용자 ID로 조회한 결과가 표시되며 계정 정지는 그 메뉴에서 처리한다.
 
 반려된 건에서는 탐지 로그의 사용자와 공연 회차로 예매 후보를 조회한다. 저장 시 `audit-service`가 `ticket-service`에서 예매 ID를 다시 조회해 소유자·회차·상태를 확인한 뒤 지정한 예매와 관리자, 시각을 기록한다. 취소 완료·만료 예매는 목록에 표시되며 선택이 제한된다. 저장된 예매가 없는 경우 `expectedReservationId`는 `null`이고, 다른 관리자가 대상을 변경했다면 HTTP 409를 반환한다. 예매 서비스 주소는 `APP_TICKETING_EXPLANATION_TICKET_URL`로 지정할 수 있다.
 
-제재를 실행하면 예매 소유자와 회차를 다시 확인한다. 입금 대기 예매는 기존 관리자 취소를 호출한다. 결제 완료나 부분 취소 예매는 결제된 잔여 티켓을 기존 환불 흐름으로 처리한다. 카드 환불은 원승인 결제로 처리하고, 무통장은 관리자가 확인한 환불 계좌를 입력한다. 환불 가능 기한과 수수료에는 기존 정책이 적용된다.
+제재를 실행하면 예매 소유자와 회차를 다시 확인한다. 입금 대기 예매는 기존 관리자 취소를 호출한다. 결제된 카드 예매는 기존 흐름으로 원승인 결제를 환불한다. 입금 완료된 무통장 예매는 제재 환불 요청을 만들면서 티켓을 취소하고 좌석을 반환한다. 사용자가 로그인 후 소명 상세에서 계좌를 제출하고, 관리자가 마스킹된 계좌와 금액을 확인한 뒤 기존 PG 환불을 실행한다. 제재 무통장 환불에는 새 수수료를 부과하지 않고 남은 결제액을 환불한다.
 
 `ticketing_explanation_sanction`에는 예매 취소의 요청 관리자, 접수·완료 시각과 최근 실패 안내를 기록한다. 재시도에도 최초에 지정한 예매를 사용한다. 기존 소명에서 기록한 계정 정지 이력은 해당 테이블에 보관한다.
+
+제재 무통장 환불 상태는 ticket-service의 `payment_refund_processes`에서 소명 ID로 조회한다. 관리자는 대시보드에서 링크를 복사할 수 있다. 운영에서 관리 화면과 Ticksy의 주소가 다르면 관리자 프런트 빌드에 `VITE_TICKSY_URL`을 지정한다. 공지 제목은 **부정 예매 취소 및 환불 안내**다.
 
 신규 감사 DB는 [초기화 스키마](../audit-service/src/main/resources/sql/schema.sql)로 구성한다. PostgreSQL 통합 테스트는 초기화한 전용 `ticketing_detection_test` DB의 로컬 포트를 `TICKETING_DETECTION_TEST_POSTGRES_PORT`에 지정해 실행한다.
 

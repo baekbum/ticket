@@ -58,23 +58,23 @@ public class PaymentRefundSnapshot {
 
     // 환불받을 은행.
     @Enumerated(EnumType.STRING)
-    @Column(length = 30, updatable = false)
+    @Column(length = 30)
     private BankCompany refundBankCompany;
 
     // 마스킹한 환불 계좌 번호.
-    @Column(length = 50, updatable = false)
+    @Column(length = 50)
     private String refundAccountNumberMasked;
 
     // 환불 계좌 번호 검증용 해시.
-    @Column(length = 64, updatable = false)
+    @Column(length = 64)
     private String refundAccountNumberHash;
 
     // 환불 계좌 예금주.
-    @Column(length = 50, updatable = false)
+    @Column(length = 50)
     private String refundAccountHolder;
 
     // 새 PG 신청의 계좌 원문 복원용 AES-GCM 암호문. 외부 응답에는 포함하지 않는다.
-    @Column(name = "refund_account_ciphertext", columnDefinition = "text", updatable = false)
+    @Column(name = "refund_account_ciphertext", columnDefinition = "text")
     private String refundAccountCiphertext;
 
     // 스냅샷 생성 시각.
@@ -185,6 +185,19 @@ public class PaymentRefundSnapshot {
             throw new IllegalStateException("환불 계좌 암호문을 변경할 수 없습니다.");
         }
         refundAccountCiphertext = ciphertext;
+    }
+
+    public void submitRefundAccount(RefundAccountRequest account, String ciphertext) {
+        if (refundAccountCiphertext != null) {
+            validateAccount(account);
+            return;
+        }
+
+        captureAccountCiphertext(ciphertext);
+        refundBankCompany = account.getBankCompany();
+        refundAccountNumberMasked = mask(account.getAccountNumber());
+        refundAccountNumberHash = hash(account.getAccountNumber());
+        refundAccountHolder = account.getAccountHolder();
     }
 
     // 요청에 대응하는 처리 대상 티켓을 결정한다.

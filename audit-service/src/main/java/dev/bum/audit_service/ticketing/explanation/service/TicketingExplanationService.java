@@ -106,7 +106,8 @@ public class TicketingExplanationService {
         return new MyDetail(
                 explanation.toMyCase(),
                 details.history(id).stream().map(History::toPublicHistory).toList(),
-                details.submissions(id)
+                details.submissions(id),
+                sanctions.findById(id).map(TicketingExplanationSanctionEntity::getReservationId).orElse(null)
         );
     }
 

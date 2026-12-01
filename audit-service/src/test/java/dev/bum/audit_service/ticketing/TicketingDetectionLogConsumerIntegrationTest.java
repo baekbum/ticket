@@ -23,8 +23,6 @@ import dev.bum.common.service.audit.dto.TicketingDetectionLogCondRequest;
 import dev.bum.common.service.audit.dto.TicketingDetectionLogDetailResponse;
 import dev.bum.common.service.audit.dto.TicketingDetectionLogListResponse;
 import dev.bum.common.service.ticket.payment.dto.PaymentResponse;
-import dev.bum.common.service.ticket.payment.dto.RefundAccountRequest;
-import dev.bum.common.service.ticket.payment.enums.BankCompany;
 import dev.bum.common.service.ticket.payment.enums.PaymentMethod;
 import dev.bum.common.service.ticket.reservation.dto.ReservationDetailResponse;
 import dev.bum.common.service.ticket.reservation.dto.ReservationResponse;
@@ -115,7 +113,7 @@ class TicketingDetectionLogConsumerIntegrationTest {
     private static final AtomicReference<String> RESERVATION_SEARCH = new AtomicReference<>();
     private static final List<String> SANCTION_CALLS = new CopyOnWriteArrayList<>();
     private static final Map<Long, JsonNode> SANCTION_CANCEL_REQUESTS = new ConcurrentHashMap<>();
-    private static final AtomicBoolean REFUND_RESPONSE_LOST = new AtomicBoolean();
+    private static final AtomicBoolean CANCELLATION_RESPONSE_LOST = new AtomicBoolean();
     private static HttpServer ticketService;
 
     @Configuration
@@ -187,13 +185,16 @@ class TicketingDetectionLogConsumerIntegrationTest {
                 }
 
                 String[] path = exchange.getRequestURI().getPath().split("/");
+                boolean deferred = "sanction-refunds".equals(path[path.length - 2]);
                 boolean refund = "refunds".equals(path[path.length - 1]);
-                long id = Long.parseLong(path[path.length - (refund ? 2 : 1)]);
-                SANCTION_CALLS.add(refund ? "refund:" + id : "cancel:" + id);
-                SANCTION_CANCEL_REQUESTS.put(id, RESERVATION_JSON.readTree(exchange.getRequestBody()));
+                long id = Long.parseLong(path[path.length - (deferred ? 3 : refund ? 2 : 1)]);
+                SANCTION_CALLS.add((deferred ? "deferred:" : refund ? "refund:" : "cancel:") + id);
+                if (!deferred) {
+                    SANCTION_CANCEL_REQUESTS.put(id, RESERVATION_JSON.readTree(exchange.getRequestBody()));
+                }
                 RESERVATIONS.get(id).setStatus("CANCELLED");
 
-                if (refund && REFUND_RESPONSE_LOST.getAndSet(false)) {
+                if (deferred && CANCELLATION_RESPONSE_LOST.getAndSet(false)) {
                     exchange.sendResponseHeaders(503, -1);
                     return;
                 }
@@ -486,7 +487,7 @@ class TicketingDetectionLogConsumerIntegrationTest {
     }
 
     @Test
-    void paidBankReservationRequiresAnAccountAndRecoversAnUnconfirmedRefund() throws Exception {
+    void paidBankReservationCancelsBeforeCollectingAnAccountAndRecoversALostResponse() throws Exception {
 
         String owner = UUID.randomUUID().toString();
         String token = "Bearer admin-token";
@@ -497,26 +498,16 @@ class TicketingDetectionLogConsumerIntegrationTest {
         assertThat(sanctions.preview(id, token).refundAccountRequired()).isTrue();
 
         TicketingExplanationSanction.CancelReservation cancellation = new TicketingExplanationSanction.CancelReservation(403L, null);
-        TicketingExplanationSanction.Result missingAccount = sanctions.cancelReservation(id, "admin", cancellation, token);
-        assertThat(missingAccount.cancellationCompletedAt()).isNull();
-        assertThat(missingAccount.cancellationFailure()).contains("환불");
-        assertThat(SANCTION_CALLS).doesNotContain("refund:403", "cancel:403");
-
-        RefundAccountRequest account = new RefundAccountRequest(BankCompany.KB, "123456", "buyer");
-        REFUND_RESPONSE_LOST.set(true);
-        TicketingExplanationSanction.Result unconfirmed = sanctions.cancelReservation(id, "admin",
-                new TicketingExplanationSanction.CancelReservation(403L, account), token);
+        CANCELLATION_RESPONSE_LOST.set(true);
+        TicketingExplanationSanction.Result unconfirmed = sanctions.cancelReservation(id, "admin", cancellation, token);
         assertThat(unconfirmed.cancellationCompletedAt()).isNull();
         TicketingExplanationSanction.Result completed = sanctions.cancelReservation(id, "admin", cancellation, token);
 
         assertThat(completed.cancellationCompletedAt()).isNotNull();
         assertThat(completed.suspensionCompletedAt()).isNull();
         assertThat(SANCTION_CALLS).filteredOn(call -> call.endsWith("403"))
-                .containsExactly("refund:403");
-        JsonNode refund = SANCTION_CANCEL_REQUESTS.get(403L);
-        assertThat(refund.path("selectedTicketIdList").get(0).asLong()).isEqualTo(55L);
-        assertThat(refund.path("userId").asText()).isEqualTo(owner);
-        assertThat(refund.path("eventId").asLong()).isEqualTo(101L);
+                .containsExactly("deferred:403");
+        assertThat(explanations.detailMine(id, owner).cancelledReservationId()).isEqualTo(403L);
     }
 
     @Test

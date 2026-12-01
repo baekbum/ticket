@@ -50,7 +50,8 @@ function ReservationRow({ item, onOpen }: { item: Reservation; onOpen: () => voi
 }
 
 export default function MyTicketPage({ request, onWithdrawn, onPasswordChanged }: { request: Request; onWithdrawn: () => void; onPasswordChanged: () => void }) {
-  const [tab, setTab] = useState<'home' | 'reservation' | 'coupon' | 'explanation'>('home');
+  const [tab, setTab] = useState<'home' | 'reservation' | 'coupon' | 'explanation'>(() =>
+    new URLSearchParams(window.location.search).has('explanationId') ? 'explanation' : 'home');
   const [page, setPage] = useState(0);
   const [status, setStatus] = useState('');
   const [couponFilter, setCouponFilter] = useState<CouponFilter>('AVAILABLE');
