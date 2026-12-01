@@ -10,6 +10,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.*;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.web.client.MockRestServiceServer;
+import dev.bum.payment_gateway_service.feign.FeignTestSupport;
+import dev.bum.payment_gateway_service.feign.FinancialSimulationFeignClient;
 import org.springframework.web.client.RestClient;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -26,7 +28,8 @@ class FinancialSimulationResponseContractTest {
     @BeforeEach void setup() {
         RestClient.Builder builder=RestClient.builder();
         server=MockRestServiceServer.bindTo(builder).build();
-        financial=new FinancialSimulationGatewayService(builder.build(),new MockEnvironment());
+        financial=new FinancialSimulationGatewayService(FeignTestSupport.client(FinancialSimulationFeignClient.class,
+                FeignTestSupport.transport(builder.build())), new MockEnvironment());
     }
 
     @AfterEach void verifyRequests(){server.verify();}

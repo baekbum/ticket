@@ -1,4 +1,4 @@
-package dev.bum.audit_service.ticketing;
+package dev.bum.audit_service.ticketing.detection.jpa;
 
 import dev.bum.common.kafka.ticketing.TicketingDetectionLogEvent;
 import dev.bum.common.kafka.ticketing.TicketingDetectionType;

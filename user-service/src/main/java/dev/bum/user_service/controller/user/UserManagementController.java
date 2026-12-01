@@ -10,6 +10,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
+
 @Slf4j
 @RequestMapping("/api/v1/manage")
 @RestController
@@ -108,6 +110,18 @@ public class UserManagementController {
     ) {
 
         return ResponseEntity.ok(userService.update(userId, info));
+    }
+
+    @PutMapping("/blacklist/id/{userId}")
+    public ResponseEntity<UserResponse> blacklist(
+            @PathVariable String userId,
+            @RequestBody BlacklistRequest request
+    ) {
+
+        return ResponseEntity.ok(userService.blacklist(userId, request.until()));
+    }
+
+    public record BlacklistRequest(LocalDate until) {
     }
 
     /**

@@ -1,0 +1,91 @@
+package dev.bum.audit_service.ticketing.explanation.repository;
+
+import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationAttachmentEntity;
+import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationAttachmentJpaRepository;
+import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationAttachmentJpaRepository.AttachmentMetadata;
+import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationEntity;
+import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationHistoryEntity;
+import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationHistoryJpaRepository;
+import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationSubmissionEntity;
+import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationSubmissionJpaRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import static dev.bum.audit_service.ticketing.explanation.dto.TicketingExplanation.*;
+
+@Repository
+@RequiredArgsConstructor
+public class TicketingExplanationDetailsRepository {
+
+    private final TicketingExplanationHistoryJpaRepository historyRepository;
+    private final TicketingExplanationSubmissionJpaRepository submissionRepository;
+    private final TicketingExplanationAttachmentJpaRepository attachmentRepository;
+
+    public void record(TicketingExplanationEntity explanation, Action action, String actor, String note) {
+
+        historyRepository.save(new TicketingExplanationHistoryEntity(explanation, action, actor, note));
+    }
+
+    @Transactional
+    public void submit(TicketingExplanationEntity explanation, String body, List<AttachmentFile> attachments) {
+
+        TicketingExplanationSubmissionEntity submission = submissionRepository.save(
+                new TicketingExplanationSubmissionEntity(explanation, body)
+        );
+
+        attachmentRepository.saveAll(attachments.stream()
+                .map(file -> new TicketingExplanationAttachmentEntity(submission, file))
+                .toList());
+    }
+
+    public Optional<AttachmentFile> attachment(long caseId, long attachmentId) {
+
+        return attachmentRepository.findContentByCaseIdAndAttachmentId(caseId, attachmentId)
+                .map(file -> new AttachmentFile(file.getOriginalName(), file.getContentType(), file.getContent()));
+    }
+
+    public List<History> history(long caseId) {
+
+        return historyRepository.findHistoryByCaseId(caseId).stream()
+                .map(row -> new History(
+                        row.getAction(),
+                        row.getRoundNumber(),
+                        row.getActorId(),
+                        row.getNote(),
+                        row.getDetectionLogId(),
+                        row.getDetectedAt() == null ? null : row.getDetectedAt().atOffset(ZoneOffset.UTC),
+                        row.getCreatedAt().atOffset(ZoneOffset.UTC)
+                ))
+                .toList();
+    }
+
+    public List<Submission> submissions(long caseId) {
+
+        Map<Long, List<Attachment>> attachmentsBySubmission = new HashMap<>();
+
+        for (AttachmentMetadata metadata : attachmentRepository.findMetadataByCaseId(caseId)) {
+            Attachment file = new Attachment(metadata.getId(), metadata.getOriginalName(),
+                    metadata.getContentType(), metadata.getSizeBytes());
+
+            attachmentsBySubmission.computeIfAbsent(metadata.getSubmissionId(), ignored -> new ArrayList<>()).add(file);
+        }
+
+        return submissionRepository.findAllByExplanationIdOrderByRoundNumberAsc(caseId).stream()
+                .map(submission -> new Submission(
+                        submission.getId(),
+                        submission.getRoundNumber(),
+                        submission.getBody(),
+                        submission.getSubmittedAt().atOffset(ZoneOffset.UTC),
+                        attachmentsBySubmission.getOrDefault(submission.getId(), List.of())
+                ))
+                .toList();
+    }
+}

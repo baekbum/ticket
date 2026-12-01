@@ -379,6 +379,8 @@ CREATE TABLE checkout_attempt_seats (
 CREATE TABLE payment_refund_processes (
     payment_refund_process_id BIGSERIAL PRIMARY KEY,
     refund_id BIGINT NOT NULL UNIQUE REFERENCES payment_refunds(payment_refund_id),
+    sanction_case_id BIGINT UNIQUE,
+    sanction_refund_failure VARCHAR(300),
     status VARCHAR(30) NOT NULL,
     failure_reason VARCHAR(1000),
     retry_count INTEGER NOT NULL DEFAULT 0,

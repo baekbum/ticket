@@ -5,6 +5,7 @@ import MyTicketDetailDialog from './MyTicketDetailDialog';
 import { ticketAssetUrl } from './ticketAssetUrl';
 import AccountManagement from './AccountManagement';
 import ChangePasswordDialog from './ChangePasswordDialog';
+import MyTicketExplanations from './MyTicketExplanations';
 
 type Request = ReturnType<typeof createAuthenticatedRequest>;
 type CouponFilter = 'ALL' | 'AVAILABLE' | 'USED' | 'EXPIRED';
@@ -49,7 +50,8 @@ function ReservationRow({ item, onOpen }: { item: Reservation; onOpen: () => voi
 }
 
 export default function MyTicketPage({ request, onWithdrawn, onPasswordChanged }: { request: Request; onWithdrawn: () => void; onPasswordChanged: () => void }) {
-  const [tab, setTab] = useState<'home' | 'reservation' | 'coupon'>('home');
+  const [tab, setTab] = useState<'home' | 'reservation' | 'coupon' | 'explanation'>(() =>
+    new URLSearchParams(window.location.search).has('explanationId') ? 'explanation' : 'home');
   const [page, setPage] = useState(0);
   const [status, setStatus] = useState('');
   const [couponFilter, setCouponFilter] = useState<CouponFilter>('AVAILABLE');
@@ -74,6 +76,8 @@ export default function MyTicketPage({ request, onWithdrawn, onPasswordChanged }
   }, [request]);
 
   useEffect(() => {
+    if (tab === 'explanation') return;
+
     const controller = new AbortController();
     setLoading(true);
     setError('');
@@ -109,7 +113,12 @@ export default function MyTicketPage({ request, onWithdrawn, onPasswordChanged }
     {passwordOpen && <ChangePasswordDialog request={request} onClose={() => setPasswordOpen(false)} onPasswordChanged={onPasswordChanged} />}
     <div className="my-ticket-title"><h1>마이티켓</h1></div>
     <nav className="my-ticket-tabs" aria-label="마이티켓 메뉴">
-      {([{ key: 'home', label: '마이티켓 홈' }, { key: 'reservation', label: '예매/취소 내역' }, { key: 'coupon', label: '할인 쿠폰' }] as const).map((item) =>
+      {([
+        { key: 'home', label: '마이티켓 홈' },
+        { key: 'reservation', label: '예매/취소 내역' },
+        { key: 'coupon', label: '할인 쿠폰' },
+        { key: 'explanation', label: '소명 내역' }
+      ] as const).map((item) =>
         <button type="button" key={item.key} className={tab === item.key ? 'active-my-ticket-tab' : ''}
           aria-current={tab === item.key ? 'page' : undefined} onClick={() => changeTab(item.key)}>{item.label}</button>)}
     </nav>
@@ -128,7 +137,7 @@ export default function MyTicketPage({ request, onWithdrawn, onPasswordChanged }
       <button type="button" onClick={() => changeTab('coupon')}><strong>{couponCount ?? '—'}</strong><span>보유 할인 쿠폰</span></button>
     </div>}
     {tab === 'home' && management && <AccountManagement key={management} mode={management} request={request} onClose={() => setManagement(null)} onWithdrawn={onWithdrawn} />}
-    <section className="my-ticket-section">
+    {tab === 'explanation' ? <MyTicketExplanations request={request} /> : <section className="my-ticket-section">
       <div className="my-ticket-section-header">
         <h2>{tab === 'coupon' ? '보유 할인 쿠폰' : tab === 'home' ? '최근 예매/취소 내역' : '예매/취소 내역'}</h2>
         {tab === 'home' && <button type="button" onClick={() => changeTab('reservation')}>전체 내역 보기</button>}
@@ -168,6 +177,6 @@ export default function MyTicketPage({ request, onWithdrawn, onPasswordChanged }
               <button type="button" disabled={page + 1 >= reservations.page.totalPages} onClick={() => setPage((n) => n + 1)}>다음</button>
             </nav>}
           </>}
-    </section>
+    </section>}
   </section>;
 }

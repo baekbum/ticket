@@ -38,6 +38,10 @@ public class QPaymentRefundProcess extends EntityPathBase<PaymentRefundProcess> 
 
     public final NumberPath<Integer> retryCount = createNumber("retryCount", Integer.class);
 
+    public final NumberPath<Long> sanctionCaseId = createNumber("sanctionCaseId", Long.class);
+
+    public final StringPath sanctionRefundFailure = createString("sanctionRefundFailure");
+
     public final EnumPath<PaymentRefundProcessStatus> status = createEnum("status", PaymentRefundProcessStatus.class);
 
     public final DateTimePath<java.time.LocalDateTime> updatedAt = createDateTime("updatedAt", java.time.LocalDateTime.class);

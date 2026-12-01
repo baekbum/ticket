@@ -1,7 +1,9 @@
-package dev.bum.audit_service.ticketing;
+package dev.bum.audit_service.ticketing.detection.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.bum.audit_service.ticketing.detection.jpa.TicketingDetectionLogEntity;
+import dev.bum.audit_service.ticketing.detection.jpa.TicketingDetectionLogJpaRepository;
 import dev.bum.common.feign.dto.CustomPageResponse;
 import dev.bum.common.kafka.ticketing.TicketingDetectionLogEvent;
 import dev.bum.common.service.audit.dto.TicketingDetectionLogCondRequest;

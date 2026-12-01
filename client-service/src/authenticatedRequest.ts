@@ -134,7 +134,7 @@ export function createAuthenticatedRequest(deps: Dependencies) {
     }
   }
 
-  return async function request<T = unknown>(url: string, options: RequestInit): Promise<T> {
+  return async function request<T = unknown>(url: string, options: RequestInit, responseType?: 'blob'): Promise<T> {
     const publicPaths = [
       '/auth/api/v1/login', '/auth/api/v1/reissue', '/auth/api/v1/logout',
       '/user/api/v1/signup', '/user/api/v1/reset/password',
@@ -157,7 +157,10 @@ export function createAuthenticatedRequest(deps: Dependencies) {
 
     const send = (token: string | null) => {
       const headers = new Headers(options.headers);
-      headers.set('Content-Type', headers.get('Content-Type') || 'application/json');
+
+      if (!(options.body instanceof FormData) && !headers.has('Content-Type')) {
+        headers.set('Content-Type', 'application/json');
+      }
       if (useAuth && token) headers.set('Authorization', `Bearer ${token}`);
       return fetchResponse(url, { ...options, headers });
     };
@@ -185,6 +188,9 @@ export function createAuthenticatedRequest(deps: Dependencies) {
 
     if (!response.ok) return responseError(response);
     if (response.status === 204) return undefined as T;
+
+    if (responseType === 'blob') return await response.blob() as T;
+
     const text = await response.text();
     return text ? JSON.parse(text) as T : undefined as T;
   };

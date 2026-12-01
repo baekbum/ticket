@@ -2,6 +2,19 @@ server:
   port: 8084
 
 spring:
+
+  config:
+    import: classpath:internal-feign.yaml
+  cloud:
+    openfeign:
+      client:
+        config:
+          ticketing-explanation-reservation-client:
+            followRedirects: false
+  servlet:
+    multipart:
+      max-file-size: 3MB
+      max-request-size: 10MB
   data:
     redis:
       host: ${TOKEN_STATE_REDIS_HOST:localhost}
@@ -65,6 +78,8 @@ management:
       application: ${spring.application.name}
 
 app:
+  ticketing-explanation:
+    ticket-url: ${APP_TICKETING_EXPLANATION_TICKET_URL:http://localhost:8082}
   kafka:
     login-log:
       group-id: audit-login-log-group

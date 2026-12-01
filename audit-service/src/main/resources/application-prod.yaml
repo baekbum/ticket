@@ -63,6 +63,8 @@ management:
       application: ${spring.application.name}
 
 app:
+  ticketing-explanation:
+    ticket-url: ${APP_TICKETING_EXPLANATION_TICKET_URL:http://ticket-service:8080}
   kafka:
     login-log:
       group-id: ${KAFKA_LOGIN_LOG_GROUP_ID:audit-login-log-group}

@@ -1,4 +1,4 @@
-/* global Response, Headers */
+/* global Response, Headers, FormData, Blob */
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAuthenticatedRequest, ApiRequestError, ActiveTokenExpiredError, SessionExpiredError } from '../src/authenticatedRequest.ts';
@@ -13,6 +13,31 @@ function storage() {
 }
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
 const tokens = { accessToken: 'new-access', refreshToken: 'new-refresh' };
+
+test('보호된 첨부 API는 multipart 제출과 바이너리 응답을 처리한다', async () => {
+  const endpoint = '/audit/api/v1/ticketing-explanations/me/7';
+  const form = new FormData();
+  form.append('submission', new Blob(['{"round":1,"body":"설명"}'], { type: 'application/json' }));
+  const image = new Uint8Array([0, 255, 1]);
+
+  const request = createAuthenticatedRequest({ storage: storage(), fetch: async (url, options) => {
+    const headers = new Headers(options.headers);
+    assert.equal(headers.get('Authorization'), 'Bearer old-access');
+    if (url.endsWith('/submissions')) {
+      assert.equal(headers.has('Content-Type'), false);
+      assert.equal(options.body, form);
+      return json({ status: 'EXPLANATION_SUBMITTED' });
+    }
+
+    return new Response(image, { headers: { 'Content-Type': 'image/png' } });
+  }});
+
+  assert.deepEqual(await request(endpoint + '/submissions', { method: 'POST', body: form }),
+    { status: 'EXPLANATION_SUBMITTED' });
+
+  const result = await request(endpoint + '/attachments/2', {}, 'blob');
+  assert.deepEqual(new Uint8Array(await result.arrayBuffer()), image);
+});
 
 function bookingWindows() {
   const location = { origin: 'https://localhost' };

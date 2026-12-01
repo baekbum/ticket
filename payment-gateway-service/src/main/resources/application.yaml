@@ -3,7 +3,7 @@ server:
 
 spring:
   config:
-    import: optional:file:./pg-checkout.properties,optional:file:./payment-gateway-service/pg-checkout.properties
+    import: classpath:internal-feign.yaml,optional:file:./pg-checkout.properties,optional:file:./payment-gateway-service/pg-checkout.properties
   data:
     redis:
       host: ${TOKEN_STATE_REDIS_HOST:localhost}
@@ -18,9 +18,9 @@ spring:
     openfeign:
       client:
         config:
-          ticket-payment-client:
-            connectTimeout: 3000
-            readTimeout: 5000
+          default:
+            followRedirects: false
+            loggerLevel: none
   datasource:
     driver-class-name: org.postgresql.Driver
     url: jdbc:postgresql://localhost:5432/ticket
@@ -46,8 +46,6 @@ app:
   financial-simulation:
     base-url: ${APP_FINANCIAL_SIMULATION_BASE_URL:}
     token: ${APP_FINANCIAL_SIMULATION_TOKEN:}
-    connect-timeout: 2s
-    read-timeout: 15s
   merchants:
     notifications:
       encryption-key: ${APP_MERCHANT_NOTIFICATION_ENCRYPTION_KEY:${app.ticket.service-token}}

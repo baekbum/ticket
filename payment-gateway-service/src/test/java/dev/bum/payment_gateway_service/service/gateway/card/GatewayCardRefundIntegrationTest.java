@@ -6,6 +6,7 @@ import dev.bum.common.service.paymentgateway.refund.*;
 import dev.bum.common.service.ticket.payment.enums.*;
 import dev.bum.payment_gateway_service.controller.gateway.refund.GatewayPaymentRefundController;
 import dev.bum.payment_gateway_service.dto.card.FinancialCardApprovalResponse;
+import dev.bum.payment_gateway_service.feign.FeignTestSupport;
 import dev.bum.payment_gateway_service.jpa.card.*;
 import dev.bum.payment_gateway_service.jpa.gateway.*;
 import dev.bum.payment_gateway_service.jpa.merchant.*;
@@ -14,6 +15,7 @@ import dev.bum.payment_gateway_service.security.merchant.*;
 import dev.bum.payment_gateway_service.service.financial.card.CardPaymentRefundService;
 import dev.bum.payment_gateway_service.service.gateway.refund.*;
 import dev.bum.payment_gateway_service.support.CardCredentials;
+import feign.Client;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -76,8 +78,8 @@ class GatewayCardRefundIntegrationTest {
     static class Config {
         @Bean Faults faults() { return new Faults(); }
 
-        @Bean @Primary RestClient refundClient(FinancialSimulationToken token, Faults faults) {
-            return RestClient.builder().defaultHeader(FinancialSimulationAuthenticationFilter.TOKEN_HEADER, token.value())
+        @Bean @Primary Client refundClient(Faults faults) {
+            return FeignTestSupport.transport(RestClient.builder()
                     .requestInterceptor((request, body, next) -> {
                         boolean refund = request.getURI().getPath().contains("/cards/gateway/refunds/");
                         if (refund) {
@@ -97,7 +99,7 @@ class GatewayCardRefundIntegrationTest {
                             throw new ResourceAccessException("simulated committed card refund response loss");
                         }
                         return response;
-                    }).build();
+                    }).build());
         }
     }
 

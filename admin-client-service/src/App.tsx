@@ -4,6 +4,7 @@ import VirtualAccountReconciliation from './VirtualAccountReconciliation';
 import OperationsHome from './OperationsHome';
 import EventPreflight from './EventPreflight';
 import TicketingDetectionLogs from './TicketingDetectionLogs';
+import TicketingExplanations from './TicketingExplanations';
 import TicketingDetectionTest from './TicketingDetectionTest';
 
 type Menu = { key: string; label: string; icon: string };
@@ -33,6 +34,7 @@ const menuGroups: { label: string; icon: string; items: Menu[] }[] = [
     { key: 'auditLog', label: '감사 로그', icon: 'history' },
     { key: 'loginLog', label: '로그인 로그', icon: 'login-2' },
     { key: 'ticketingDetectionLogs', label: '티켓팅 이상 활동', icon: 'activity' },
+    { key: 'ticketingExplanations', label: '티켓팅 소명 관리', icon: 'list-details' },
     { key: 'monitoring', label: '모니터링', icon: 'chart-line' },
   ] },
   { label: 'Redis', icon: 'database', items: [
@@ -434,8 +436,19 @@ function Dashboard({ user, onLogout, dark, onToggleTheme }: { user: AdminUser; o
           : menu === 'virtualAccountReconciliation'
           ? <VirtualAccountReconciliation />
           : menu === 'ticketingDetectionLogs'
-          ? <TicketingDetectionLogs key={`${detectionUserId}:${detectionSessionKeyHash ?? ''}`}
-              initialUserId={detectionUserId} initialSessionKeyHash={detectionSessionKeyHash} />
+          ? <TicketingDetectionLogs
+              key={`${detectionUserId}:${detectionSessionKeyHash ?? ''}`}
+              initialUserId={detectionUserId}
+              initialSessionKeyHash={detectionSessionKeyHash}
+              onOpenExplanation={id => chooseMenu('ticketingExplanations', { detectionLogId: id })}
+            />
+          : menu === 'ticketingExplanations'
+          ? <TicketingExplanations
+              initialId={typeof menuContext.explanationId === 'number' ? menuContext.explanationId : null}
+              initialLogId={typeof menuContext.detectionLogId === 'number' ? menuContext.detectionLogId : null}
+              onOpenUser={userId => chooseMenu('user', { userId })}
+              onClearInitialPopup={() => setMenuContext({})}
+            />
           : <iframe ref={mainFrameRef} key={`${menu}:${JSON.stringify(menuContext)}`} title={activeItem?.label || menu} src={`/admin/legacy/fragments/${menu}.html?${new URLSearchParams({ context: JSON.stringify(menuContext) })}`} />}
         {embeds.length > 0 && <div className="embed-layer">
           {embeds.map(embed => {

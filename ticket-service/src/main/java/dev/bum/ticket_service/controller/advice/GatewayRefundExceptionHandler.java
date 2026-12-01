@@ -1,6 +1,7 @@
 package dev.bum.ticket_service.controller.advice;
 
 import dev.bum.ticket_service.controller.reservation.reservation.ReservationRefundController;
+import dev.bum.ticket_service.controller.reservation.reservation.ReservationRefundManagementController;
 import dev.bum.ticket_service.exception.reservation.GatewayRefundRequestException;
 import feign.FeignException;
 import org.springframework.core.Ordered;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-@RestControllerAdvice(assignableTypes = ReservationRefundController.class)
+@RestControllerAdvice(assignableTypes = {ReservationRefundController.class, ReservationRefundManagementController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class GatewayRefundExceptionHandler {
 

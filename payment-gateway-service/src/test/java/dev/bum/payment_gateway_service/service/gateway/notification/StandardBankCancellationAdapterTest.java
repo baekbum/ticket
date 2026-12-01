@@ -5,7 +5,9 @@ import com.sun.net.httpserver.HttpServer;
 import dev.bum.common.service.paymentgateway.notification.*;
 import dev.bum.common.service.ticket.payment.enums.*;
 import org.junit.jupiter.api.*;
-import org.springframework.web.client.RestClient;
+import dev.bum.payment_gateway_service.feign.FeignTestSupport;
+import dev.bum.payment_gateway_service.feign.MerchantNotificationFeignClient;
+import feign.Client;
 
 import java.math.BigDecimal;
 import java.net.*;
@@ -18,6 +20,7 @@ class StandardBankCancellationAdapterTest {
     final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
     final AtomicReference<String> mode = new AtomicReference<>("OK");
     final AtomicReference<String> header = new AtomicReference<>();
+    final AtomicReference<String> path = new AtomicReference<>();
     final AtomicReference<BankCancellationNotification> received = new AtomicReference<>();
     HttpServer server;
     URI url;
@@ -30,6 +33,7 @@ class StandardBankCancellationAdapterTest {
             var event = json.readValue(exchange.getRequestBody(), BankCancellationNotification.class);
             received.set(event);
             header.set(exchange.getRequestHeaders().getFirst("X-PG-Event-Type"));
+            path.set(exchange.getRequestURI().getRawPath());
             var response = BankCancellationNotificationResponse.of(event);
             if (mode.get().equals("WRONG")) {
                 response = new BankCancellationNotificationResponse("other-event", response.merchantId(), response.pgPaymentId(),
@@ -43,7 +47,17 @@ class StandardBankCancellationAdapterTest {
         });
         server.start();
         url = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/hook");
-        adapter = new StandardBankNotificationAdapter(RestClient.builder());
+        adapter = new StandardBankNotificationAdapter(FeignTestSupport.client(
+                MerchantNotificationFeignClient.class, new Client.Default(null, null)));
+    }
+
+    @Test
+    void preservesTheRegisteredPathIncludingItsTrailingSlash() {
+        URI registeredUrl = URI.create(url + "/v1/a%2Fb/");
+        BankCancellationNotification notification = event("CANCELLED");
+
+        assertThat(adapter.sendCancellation(registeredUrl, "registered-token", notification).matches(notification)).isTrue();
+        assertThat(path.get()).isEqualTo(registeredUrl.getRawPath());
     }
 
     @AfterEach void stop() { server.stop(0); }

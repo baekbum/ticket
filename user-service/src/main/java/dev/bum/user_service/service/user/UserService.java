@@ -36,7 +36,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -237,7 +239,14 @@ public class UserService {
 
         log.info("[UPDATE] userId={}", userId);
 
-        User beforeUser = repository.selectByIdForUpdate(userId);
+        return updateLocked(userId, repository.selectByIdForUpdate(userId), info);
+    }
+
+    /**
+     * 잠근 계정에 사용자 변경사항을 적용하고 감사 기록과 인증 이벤트를 저장한다.
+     */
+    private UserResponse updateLocked(String userId, User beforeUser, UpdateUserRequest info) {
+
         if (beforeUser.getStatus() != UserStatus.ACTIVE && info.getStatus() == null) {
             throw new IllegalArgumentException("탈퇴한 계정은 수정할 수 없습니다.");
         }
@@ -274,6 +283,29 @@ public class UserService {
         }
 
         return updatedUser;
+    }
+
+    /**
+     * 제재를 적용하고 이미 적용 중인 더 긴 정지 기간은 유지한다.
+     */
+    @AuditLog(action = "USER_BLACKLIST", targetType = "USER")
+    public UserResponse blacklist(String userId, LocalDate until) {
+
+        User user = repository.selectByIdForUpdate(userId);
+        LocalDate currentUntil = user.getBlacklistedUntil();
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Seoul"));
+
+        if (Boolean.TRUE.equals(user.getIsBlacklisted())
+                && (currentUntil == null || (until != null && !currentUntil.isBefore(until)))
+                && (currentUntil == null || !currentUntil.isBefore(today))) {
+            return user.toResponse();
+        }
+
+        if (until != null && until.isBefore(today)) {
+            throw new IllegalArgumentException("계정 정지 종료일이 지났습니다.");
+        }
+
+        return updateLocked(userId, user, UpdateUserRequest.builder().isBlacklisted(true).blacklistedUntil(until).build());
     }
 
     /**

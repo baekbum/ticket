@@ -87,9 +87,10 @@ function formatEvidence(value: unknown, unit?: string) {
   return value == null ? '—' : JSON.stringify(value);
 }
 
-export default function TicketingDetectionLogs({ initialUserId = '', initialSessionKeyHash }: {
+export default function TicketingDetectionLogs({ initialUserId = '', initialSessionKeyHash, onOpenExplanation }: {
   initialUserId?: string;
   initialSessionKeyHash?: string;
+  onOpenExplanation: (id: number) => void;
 }) {
   const [filters, setFilters] = useState(() => ({ ...emptyFilters, userId: initialUserId,
     ...(initialUserId ? { occurredFrom: '', occurredTo: '' } : presetDates(1)) }));
@@ -326,6 +327,13 @@ export default function TicketingDetectionLogs({ initialUserId = '', initialSess
               </div>)}
             </dl>}
           </section>
+          {log.eventId > 0 && log.evidence?.test !== true && <div className="explanation-creation-entry">
+            <button
+              type="button"
+              className="detection-primary"
+              onClick={() => onOpenExplanation(log.id)}
+            >소명 생성 및 요청</button>
+          </div>}
         </>}
       </div>
     </dialog>

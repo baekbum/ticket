@@ -19,6 +19,8 @@ import dev.bum.ticket_service.jpa.seat.*;
 import dev.bum.ticket_service.jpa.ticket.*;
 import dev.bum.ticket_service.service.seat.SeatCacheService;
 import dev.bum.ticket_service.service.ticket.TicketPurchaseCountService;
+import dev.bum.ticket_service.service.reservation.reservation.ReservationCancellationService;
+import dev.bum.ticket_service.service.payment.virtualAccount.VirtualAccountCancelOutboxService;
 import feign.*;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -51,7 +53,7 @@ import static org.mockito.Mockito.*;
 @ContextConfiguration(classes = ReservationRefundIntegrationTest.Config.class)
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({ReservationRefundService.class, ReservationRefundCommandService.class, RefundAccountCipher.class,
-        PaymentRefundProcessService.class, PaymentRefundRollbackRecorder.class})
+        PaymentRefundProcessService.class, PaymentRefundRollbackRecorder.class, ReservationCancellationService.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class ReservationRefundIntegrationTest {
 
@@ -90,11 +92,42 @@ class ReservationRefundIntegrationTest {
     @MockitoBean UserCouponRepository coupons;
     @MockitoBean SeatCacheService cache;
     @MockitoBean TicketPurchaseCountService counts;
+    @MockitoBean VirtualAccountCancelOutboxService virtualAccountCancellation;
     Long reservationId;
     Long eventId;
     List<Long> ticketIds;
 
     boolean cardPayment;
+
+    @Test
+    void sanctionedBankRefundCancelsTicketsBeforeTheOwnerSubmitsAnAccount() {
+        long caseId = 42L;
+        commands.cancelSanctionedBankReservation("owner", eventId, reservationId, caseId);
+        commands.cancelSanctionedBankReservation("owner", eventId, reservationId, caseId);
+
+        assertThat(reservations.findById(reservationId).orElseThrow().getStatus()).isEqualTo(ReservationStatus.CANCELLED);
+        assertThat(tickets.findAllById(ticketIds)).allMatch(ticket -> ticket.getStatus() == TicketStatus.CANCELLED);
+        assertThat(seats.findAll()).allMatch(seat -> seat.getStatus() == SeatStatus.AVAILABLE);
+        assertThat(payments.findAll().getFirst().getStatus()).isEqualTo(PaymentStatus.PAID);
+        assertThat(commands.findSanction(reservationId, caseId, "owner").status())
+                .isEqualTo(SanctionRefundView.Status.ACCOUNT_REQUIRED);
+        assertThatThrownBy(() -> commands.findSanction(reservationId, caseId, "another-user")).isInstanceOf(AccessDeniedException.class);
+        verifyNoInteractions(gateway);
+
+        RefundAccountRequest account = new RefundAccountRequest(BankCompany.KB, "123456789", "owner");
+        assertThat(commands.submitSanctionAccount("owner", reservationId, caseId, account).status())
+                .isEqualTo(SanctionRefundView.Status.READY);
+        assertThat(commands.findSanction(reservationId, caseId, "owner").accountNumberMasked()).doesNotContain("123456789");
+
+        commands.prepareSanctionExecution(reservationId, caseId);
+        assertThat(commands.findSanction(reservationId, caseId, "owner").status())
+                .isEqualTo(SanctionRefundView.Status.CONFIRMATION_REQUIRED);
+        assertThat(commands.executeSanction(reservationId, caseId).status()).isEqualTo(SanctionRefundView.Status.COMPLETED);
+        assertThat(commands.executeSanction(reservationId, caseId).status()).isEqualTo(SanctionRefundView.Status.COMPLETED);
+        assertThat(payments.findAll().getFirst().getStatus()).isEqualTo(PaymentStatus.REFUNDED);
+        verify(gateway).refund(anyString(), anyString(), any());
+        verify(counts).release(any(Reservation.class), anyList());
+    }
 
     @BeforeEach void setup() {
         cardPayment = false;

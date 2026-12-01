@@ -1,14 +1,13 @@
 package dev.bum.payment_gateway_service.service.financial.virtualAccount;
 
 import dev.bum.payment_gateway_service.dto.bank.*;
+import dev.bum.payment_gateway_service.feign.FinancialSimulationFeignClient;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.*;
-import org.springframework.web.client.RestClient;
 
 import java.net.URI;
 
@@ -18,7 +17,7 @@ import java.net.URI;
 public class BankDepositNotificationClient {
 
     // 현재 같은 앱의 은행·PG 경계에서도 금융 전용 토큰을 사용한다.
-    private final RestClient financialSimulationRestClient;
+    private final FinancialSimulationFeignClient financialClient;
     // loopback 실행 시 실제 수신 서버 포트를 확인한다.
     private final Environment environment;
     // 요청 본문으로 바꿀 수 없는 서버 설정의 PG 수신 주소.
@@ -34,9 +33,7 @@ public class BankDepositNotificationClient {
                 ? "http://127.0.0.1:" + environment.getProperty("local.server.port", environment.getProperty("server.port", "8080"))
                 : configuredBaseUrl;
         URI url = URI.create(base.replaceAll("/+$", "") + "/internal/financial-simulations/gateway/bank-deposits");
-        ResponseEntity<BankDepositAcknowledgement> received = financialSimulationRestClient.post().uri(url)
-                .contentType(MediaType.APPLICATION_JSON).header("X-PG-Event-Id", event.eventId()).body(event)
-                .retrieve().toEntity(BankDepositAcknowledgement.class);
+        ResponseEntity<BankDepositAcknowledgement> received = financialClient.notifyDeposit(url, event.eventId(), event);
         BankDepositAcknowledgement response = received.getBody();
 
         if (received.getStatusCode().value() != 200 || response == null || !response.matches(event)) {

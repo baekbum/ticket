@@ -5,6 +5,7 @@ import dev.bum.common.security.TokenStateStore;
 import dev.bum.common.service.paymentgateway.refund.*;
 import dev.bum.common.service.ticket.payment.enums.*;
 import dev.bum.payment_gateway_service.controller.gateway.refund.GatewayPaymentRefundController;
+import dev.bum.payment_gateway_service.feign.FeignTestSupport;
 import dev.bum.payment_gateway_service.jpa.gateway.*;
 import dev.bum.payment_gateway_service.jpa.merchant.*;
 import dev.bum.payment_gateway_service.jpa.virtualAccount.*;
@@ -13,6 +14,7 @@ import dev.bum.payment_gateway_service.security.merchant.*;
 import dev.bum.payment_gateway_service.service.gateway.refund.*;
 import dev.bum.payment_gateway_service.service.gateway.notification.*;
 import dev.bum.payment_gateway_service.service.financial.virtualAccount.*;
+import feign.Client;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -54,8 +56,8 @@ class GatewayBankRefundIntegrationTest {
             GatewayBankRefundService.class, GatewayBankRefundCommands.class, GatewayBankRefundClient.class, GatewayPaymentRefundService.class, GatewayCardRefundService.class, GatewayCardRefundCommands.class, GatewayCardRefundClient.class})
     static class Config {
         @Bean Faults faults() { return new Faults(); }
-        @Bean @Primary RestClient refundTestRestClient(FinancialSimulationToken token, Faults faults) {
-            return RestClient.builder().defaultHeader(FinancialSimulationAuthenticationFilter.TOKEN_HEADER, token.value())
+        @Bean @Primary Client refundTestTransport(Faults faults) {
+            return FeignTestSupport.transport(RestClient.builder()
                     .requestInterceptor((request, body, next) -> {
                         boolean refund = request.getURI().getPath().contains("/gateway/refunds/");
                         if (refund) faults.calls.incrementAndGet();
@@ -69,7 +71,7 @@ class GatewayBankRefundIntegrationTest {
                             throw new RestClientException("simulated unreadable committed response");
                         }
                         return response;
-                    }).build();
+                    }).build());
         }
     }
 

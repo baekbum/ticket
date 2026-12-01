@@ -1,5 +1,6 @@
-package dev.bum.audit_service.ticketing;
+package dev.bum.audit_service.ticketing.detection.controller;
 
+import dev.bum.audit_service.ticketing.detection.service.TicketingDetectionLogPersistenceService;
 import dev.bum.common.feign.dto.CustomPageResponse;
 import dev.bum.common.service.audit.dto.TicketingDetectionLogCondRequest;
 import dev.bum.common.service.audit.dto.TicketingDetectionLogDetailResponse;
