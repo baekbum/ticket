@@ -6,7 +6,7 @@
 
 2026-11-11 최신 구조: 입금은 BankController의 은행 업무 API다. POST /api/v1/banks/virtual-accounts/deposit에서 은행 상태·입금 이력·은행→PG Outbox를 함께 저장하고, PG는 수신 후 Ticksy에 별도 Outbox로 통보한다. Postman·Bruno도 같은 은행 API를 호출한다. 별도 테스트 컨트롤러와 support 입금 URL은 제거했다. 기존 PG 미연결 계좌의 legacy/deposit 경로는 폐쇄했다. 인증은 기존 X-Payment-Provider-Token을 유지하며 PG→은행의 기존 내부 업무 URL과 금융 인증도 유지한다. [은행 API 상세](payment-gateway-bank-api.md)를 참고한다.
 
-2026-11-06 사용자 요청에 따라 은행·카드 금융 API 진입을 메서드 직접 호출에서 RestClient HTTP 호출로 변경했다. 같은 PG 애플리케이션과 DB를 유지하며 별도 은행/카드 서비스를 배포하지 않는다.
+은행·카드 금융 API는 OpenFeign을 통해 HTTP로 호출한다. 같은 PG 애플리케이션과 DB를 유지하며 별도 은행/카드 서비스를 배포하지 않는다.
 
 ## 컨트롤러 패키지
 
@@ -50,7 +50,7 @@ service
 ├─ gateway
 │  ├─ payment             # PG 거래 준비·조회·명령 트랜잭션
 │  ├─ merchant            # 등록 가맹점 자격증명 인증
-│  ├─ client              # RestClient를 통한 금융기관 HTTP 호출
+│  ├─ client              # Feign을 통한 금융기관 HTTP 호출
 │  ├─ card                # PG 카드 승인 조정·확정, 기존 Ticksy 결과 반영·복구
 │  ├─ virtualAccount      # PG 계좌 발급 조정·결과 확정·가맹점 통보 Outbox
 │  ├─ refund              # PG 환불 프로세스·멱등 결과·실패 기록·resolve
@@ -83,8 +83,8 @@ service
 flowchart LR
     A[프런트 또는 Ticksy] --> C[기존 PG 외부 컨트롤러]
     C --> G[FinancialSimulationGatewayService]
-    G -->|RestClient HTTP| MC[CardController]
-    G -->|RestClient HTTP| MB[BankController]
+    G -->|Feign HTTP| MC[CardController]
+    G -->|Feign HTTP| MB[BankController]
     MC --> CS[기존 카드 처리 서비스]
     MB --> BS[기존 가상계좌·취소 서비스]
     CS --> DB[(같은 DB)]
@@ -123,7 +123,7 @@ flowchart LR
 - 토큰 설정이 비어 있으면 프로세스 시작 시 SecureRandom으로 새 토큰을 생성해 PG 클라이언트와 모의 컨트롤러가 공유한다. 소스·DB·로그·응답에 저장하거나 출력하지 않는다.
 - 같은 앱 호출의 기본 주소는 현재 웹 서버의 실제 loopback 포트다. 테스트의 임의 포트도 요청 시점에 결정한다.
 - `APP_FINANCIAL_SIMULATION_BASE_URL`로 대상을 명시적으로 설정할 수 있다. 다른 프로세스를 호출한다면 양쪽에 같은 `APP_FINANCIAL_SIMULATION_TOKEN`을 주입해야 한다. 요청 본문에서 통보/호출 URL을 받지 않는다.
-- 연결 제한은 2초, 읽기 제한은 15초다. `app.financial-simulation.connect-timeout/read-timeout`으로 조정한다. 리다이렉트는 따라가지 않는다.
+- 연결 타임아웃은 2초, 읽기 타임아웃은 30초다. local과 prod 모두 공통 `internal-feign.yaml`을 읽는다. 금융 API와 가맹점 통보는 리다이렉트를 따라가지 않는다.
 
 ## 트랜잭션과 재시도
 
@@ -137,13 +137,13 @@ HTTP는 같은 프로세스와 DB라도 다른 서버 요청/트랜잭션이다.
 
 중계 계층은 업무 요청을 자동 재시도하거나 새 결제/환불 ID를 생성하지 않는다. 기존 paymentNo와 환불 프로세스 ID를 그대로 전달한다. 연결/응답 시간 초과는 `503 FINANCIAL_PROVIDER_UNAVAILABLE`로 반환하고 금융 실패·취소 상태로 바꾸지 않는다. 모의 금융 저장소 오류는 해당 서비스의 롤백 후 `503 FINANCIAL_STORAGE_UNAVAILABLE`로 반환한다.
 
-`RestClient.exchange`로 금융 서버의 상태와 JSON 본문을 읽는다. 2026-11-09 [금융/PG 응답 DTO 분리](payment-gateway-response-contract.md)로 byte[] 전달을 제거했다. 성공은 금융 전용 DTO에서 PG 응답으로 변환하고, `202 PENDING`·업무/인증/저장소 오류는 각각의 DTO와 예외 응답 경로로 상태·기존 필드를 유지한다. 202나 400/403을 200 승인으로 바꾸지 않는다. API 요청/응답 본문과 카드 비밀정보를 로그로 추가하지 않는다.
+Feign의 `ResponseEntity`와 오류 응답을 통해 금융 서버의 상태를 처리한다. 2026-11-09 [금융/PG 응답 DTO 분리](payment-gateway-response-contract.md)로 byte[] 전달을 제거했다. 성공은 금융 전용 DTO에서 PG 응답으로 변환하고, `202 PENDING`·업무/인증/저장소 오류는 각각의 DTO와 예외 응답 경로로 상태·기존 필드를 유지한다. 202나 400/403을 200 승인으로 바꾸지 않는다. API 요청/응답 본문과 카드 비밀정보를 로그로 추가하지 않는다.
 
 같은 웹 서버에 두 HTTP 요청이 필요하므로 별도 금융 서비스를 배포한 운영 환경과 동시 처리 용량이 같지는 않다. 이 단계는 한 애플리케이션 안에서 금융 HTTP 경계를 모의하는 구조다.
 
 ## 검증
 
-`FinancialSimulationHttpIntegrationTest`는 임의 포트의 실제 서버와 RestClient loopback HTTP를 사용한다. 외부 컨트롤러 진입은 MockMvc로 인증하고 내부 금융 처리는 실제 서버의 별도 보안 필터를 통과한다. 은행 처리는 격리 H2의 실제 서비스/트랜잭션으로 실행한다.
+결제 승인과 가상계좌 통합 테스트는 임의 포트의 실제 서버에 Feign으로 HTTP 요청을 보낸다. 외부 컨트롤러 진입은 MockMvc로 인증하고 내부 금융 처리는 실제 서버의 별도 보안 필터를 통과한다. 은행 처리는 격리 H2의 실제 서비스/트랜잭션으로 실행한다.
 
 승인 응답과 예매자 전달, 202/400/403 보존, 내부 URL의 외부 자격증명 거절, 은행 중복 발급·금액 불일치·상태 조회, 중복 입금과 Outbox, Outbox 저장 실패의 전체 롤백, 중복 취소, 환불 요청 ID 전달, 트랜잭션 중 HTTP 금지, 연결 실패의 503을 검증한다. 기존 카드·계좌·환불 회귀도 함께 실행한다.
 

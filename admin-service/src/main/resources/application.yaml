@@ -2,6 +2,8 @@ server:
   port: 8998
 
 spring:
+  config:
+    import: classpath:internal-feign.yaml
   data:
     redis:
       host: ${TOKEN_STATE_REDIS_HOST:localhost}
@@ -36,7 +38,6 @@ app:
       user-event.DLT: user-event
       audit-log.DLT: audit-log
       login-log.DLT: login-log
-      payment-completed.DLT: payment-completed
       virtual-account-expired.DLT: virtual-account-expired
   kafka-dlt:
     slack:

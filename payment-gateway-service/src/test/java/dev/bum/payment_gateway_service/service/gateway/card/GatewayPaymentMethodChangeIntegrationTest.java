@@ -8,6 +8,7 @@ import dev.bum.payment_gateway_service.controller.gateway.payment.GatewayPayment
 import dev.bum.payment_gateway_service.dto.card.*;
 import dev.bum.payment_gateway_service.dto.gateway.*;
 import dev.bum.payment_gateway_service.exception.*;
+import dev.bum.payment_gateway_service.feign.FeignTestSupport;
 import dev.bum.payment_gateway_service.jpa.card.*;
 import dev.bum.payment_gateway_service.jpa.gateway.*;
 import dev.bum.payment_gateway_service.jpa.merchant.*;
@@ -19,6 +20,7 @@ import dev.bum.payment_gateway_service.service.gateway.client.FinancialSimulatio
 import dev.bum.payment_gateway_service.service.gateway.notification.MerchantNotificationTargetResolver;
 import dev.bum.payment_gateway_service.service.gateway.payment.*;
 import dev.bum.payment_gateway_service.support.CardCredentials;
+import feign.Client;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -71,8 +73,8 @@ class GatewayPaymentMethodChangeIntegrationTest {
             GatewayPaymentMethodChangeService.class, GatewayPaymentMethodChangeCommands.class})
     static class Config {
         @Bean Faults faults() { return new Faults(); }
-        @Bean @Primary RestClient gateTestClient(FinancialSimulationToken token, Faults faults) {
-            return RestClient.builder().defaultHeader(FinancialSimulationAuthenticationFilter.TOKEN_HEADER, token.value())
+        @Bean @Primary Client gateTestClient(Faults faults) {
+            return FeignTestSupport.transport(RestClient.builder()
                     .requestInterceptor((request, body, next) -> {
                         boolean close = request.getURI().getPath().endsWith("/close-approval");
                         if (close) { faults.calls.incrementAndGet(); faults.closeStarted.countDown(); }
@@ -81,7 +83,7 @@ class GatewayPaymentMethodChangeIntegrationTest {
                             response.close(); throw new ResourceAccessException("simulated closed gate response loss");
                         }
                         return response;
-                    }).build();
+                    }).build());
         }
     }
 

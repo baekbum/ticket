@@ -14,9 +14,12 @@ import dev.bum.common.service.ticket.seat.enums.SeatGrade;
 import dev.bum.common.service.ticket.seat.enums.SeatStatus;
 import dev.bum.common.service.ticket.seat.vo.SeatInfo;
 import dev.bum.ticket_service.controller.seat.SeatController;
+import dev.bum.ticket_service.exception.captcha.CaptchaRequiredException;
 import dev.bum.ticket_service.security.InternalServiceTokenValidator;
-import dev.bum.ticket_service.service.queue.QueueAccessService;
 import dev.bum.ticket_service.security.SecurityConfig;
+import dev.bum.ticket_service.service.captcha.CaptchaChallengeService;
+import dev.bum.ticket_service.service.queue.QueueAccessService.ActiveSession;
+import dev.bum.ticket_service.service.seat.SeatActivityTracker;
 import dev.bum.ticket_service.service.seat.SeatService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -29,12 +32,14 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willThrow;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -63,7 +68,10 @@ class SeatControllerTest {
     private SeatService seatService;
 
     @MockitoBean
-    private QueueAccessService queueAccessService;
+    private CaptchaChallengeService captchaChallengeService;
+
+    @MockitoBean
+    private SeatActivityTracker seatActivityTracker;
 
     private final String baseUrl = "/api/v1/seat";
 
@@ -103,6 +111,7 @@ class SeatControllerTest {
 
         mockMvc.perform(get(baseUrl + "/select")
                         .with(authentication(userAuthentication("user01")))
+                        .header("X-Active-Token", "active-token")
                         .param("eventId", "1")
                         .param("grade", "VIP")
                         .param("page", "0")
@@ -110,6 +119,7 @@ class SeatControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].seatId").value(1L));
 
+        then(seatActivityTracker).should().recordSeatQuery(1L, "user01", "active-token");
         then(seatService).should().selectByCond(SeatCondRequest.builder()
                 .eventId(1L)
                 .grade(SeatGrade.VIP)
@@ -141,17 +151,42 @@ class SeatControllerTest {
                 .expiresAt(LocalDateTime.of(2026, 1, 1, 12, 0))
                 .build();
 
+        Instant issuedAt = Instant.now();
+        ActiveSession session = new ActiveSession(issuedAt, issuedAt.plusSeconds(60));
+        given(captchaChallengeService.validateSeatOccupation(1L, "user01", "active-token")).willReturn(session);
         given(seatService.occupySeat(any())).willReturn(response);
 
         mockMvc.perform(post(baseUrl + "/occupy")
                         .with(authentication(userAuthentication("user01")))
+                        .header("X-Active-Token", "active-token")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.orderId").value("order-id"))
                 .andExpect(jsonPath("$.userId").value("user01"));
 
+        then(seatActivityTracker).should().recordSeatOccupation(1L, "user01", "active-token", session);
+        then(seatActivityTracker).should().recordSeatOccupied(1L, "user01", "active-token", session);
         then(seatService).should().occupySeat(expected);
+    }
+
+    @Test
+    @DisplayName("캡차 통과 상태가 없으면 좌석을 점유하지 않는다")
+    void occupy_requires_captcha_pass() throws Exception {
+        willThrow(new CaptchaRequiredException()).given(captchaChallengeService)
+                .validateSeatOccupation(1L, "user01", "active-token");
+
+        mockMvc.perform(post(baseUrl + "/occupy")
+                        .with(authentication(userAuthentication("user01")))
+                        .header("X-Active-Token", "active-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"eventId\":1}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("CAPTCHA_REQUIRED"))
+                .andExpect(jsonPath("$.message").value("비정상적인 접근입니다."));
+
+        then(seatService).shouldHaveNoInteractions();
+        then(seatActivityTracker).shouldHaveNoInteractions();
     }
 
     private SeatResponse seatResponse(Long seatId, String zone, Integer row, Integer col) {

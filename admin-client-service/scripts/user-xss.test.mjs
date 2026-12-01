@@ -40,7 +40,7 @@ class Element {
   click(event = { stopPropagation() {} }) { this.listeners.get('click')?.(event); }
 }
 
-async function loadScreen(users, addresses = []) {
+async function loadScreen(users, addresses = [], context = {}) {
   const elements = new Map();
   const document = {
     getElementById(id) {
@@ -50,21 +50,45 @@ async function loadScreen(users, addresses = []) {
     querySelectorAll: () => [],
     createElement(tag) { const element = new Element(); element.tag = tag; return element; },
   };
-  const window = { Pagination: { register() {} } };
+  const listeners = new Map();
+  const window = { Pagination: { register() {} }, addEventListener: (type, callback) => listeners.set(type, callback) };
   const errors = [];
-  const Fetch = async url => ({
+  const requests = [];
+  const Fetch = async url => {
+    requests.push(url);
+    if (url.includes('/select/id/')) {
+      const userId = decodeURIComponent(url.split('/').at(-1));
+      const user = users.find(item => item.userId === userId);
+      return { ok: Boolean(user), json: async () => user ?? { code: 'USER_NOT_FOUND' } };
+    }
+
+    return {
     ok: true,
     json: async () => ({ content: url.includes('/address/') ? addresses : users, totalPages: 1 }),
-  });
+    };
+  };
   Object.assign(window, {
     document, window, Fetch, localStorage: { getItem: () => null },
     showToast: (...args) => errors.push(args),
   });
   vm.runInNewContext(code, window);
-  await window.loadUserList();
+  await listeners.get('admin:fragment-loaded')({ detail: { menuName: 'user', context } });
   assert.deepEqual(errors, []);
-  return { window, document, errors };
+  return { window, document, errors, requests };
 }
+
+test('소명에서 넘어온 사용자 ID는 정확히 한 명만 조회한다', async () => {
+  const userId = 'buyer+01';
+  const { document, requests } = await loadScreen([
+    { id: 7, userId, name: '회원' }, { id: 8, userId: 'buyer+010', name: '다른 회원' },
+  ], [], { userId });
+
+  assert.deepEqual(requests, ['/admin/api/v1/user/select/id/buyer%2B01']);
+  assert.equal(document.getElementById('search-id').value, userId);
+  const rows = document.getElementById('user-table-body').children;
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].cells[2].querySelector('strong').textContent, userId);
+});
 
 test('회원 입력은 HTML이 아닌 원문 텍스트로 표시한다', async () => {
   const payload = '<img src=x onerror="window.__xss=true"> & " \' <svg onload="window.__xss=true">';

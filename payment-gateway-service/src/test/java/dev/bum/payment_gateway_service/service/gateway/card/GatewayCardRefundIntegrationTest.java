@@ -6,6 +6,7 @@ import dev.bum.common.service.paymentgateway.refund.*;
 import dev.bum.common.service.ticket.payment.enums.*;
 import dev.bum.payment_gateway_service.controller.gateway.refund.GatewayPaymentRefundController;
 import dev.bum.payment_gateway_service.dto.card.FinancialCardApprovalResponse;
+import dev.bum.payment_gateway_service.feign.FeignTestSupport;
 import dev.bum.payment_gateway_service.jpa.card.*;
 import dev.bum.payment_gateway_service.jpa.gateway.*;
 import dev.bum.payment_gateway_service.jpa.merchant.*;
@@ -14,6 +15,7 @@ import dev.bum.payment_gateway_service.security.merchant.*;
 import dev.bum.payment_gateway_service.service.financial.card.CardPaymentRefundService;
 import dev.bum.payment_gateway_service.service.gateway.refund.*;
 import dev.bum.payment_gateway_service.support.CardCredentials;
+import feign.Client;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -76,8 +78,8 @@ class GatewayCardRefundIntegrationTest {
     static class Config {
         @Bean Faults faults() { return new Faults(); }
 
-        @Bean @Primary RestClient refundClient(FinancialSimulationToken token, Faults faults) {
-            return RestClient.builder().defaultHeader(FinancialSimulationAuthenticationFilter.TOKEN_HEADER, token.value())
+        @Bean @Primary Client refundClient(Faults faults) {
+            return FeignTestSupport.transport(RestClient.builder()
                     .requestInterceptor((request, body, next) -> {
                         boolean refund = request.getURI().getPath().contains("/cards/gateway/refunds/");
                         if (refund) {
@@ -97,7 +99,7 @@ class GatewayCardRefundIntegrationTest {
                             throw new ResourceAccessException("simulated committed card refund response loss");
                         }
                         return response;
-                    }).build();
+                    }).build());
         }
     }
 
@@ -170,6 +172,21 @@ class GatewayCardRefundIntegrationTest {
     }
 
     BigDecimal used() { return cards.findById(ledger.getDummyCardId()).orElseThrow().getCurrentMonthUsedAmount(); }
+
+    @Test void refundStatusOnlyReadsTheOwnedOriginalRequest() {
+        var merchant = new AuthenticatedMerchant(first.getMerchantId());
+        assertThat(service.findStatus(merchant, paymentId, "one")).isEmpty();
+        assertThat(faults.calls.get()).isZero();
+
+        PaymentRefundResult result = call("one", "40", false);
+        int financialCalls = faults.calls.get();
+
+        assertThat(service.findStatus(merchant, paymentId, "one")).contains(result);
+        assertThatThrownBy(() -> service.findStatus(new AuthenticatedMerchant(second.getMerchantId()), paymentId, "one"))
+                .isInstanceOf(dev.bum.payment_gateway_service.exception.GatewayPaymentNotFoundException.class);
+        assertThat(faults.calls.get()).isEqualTo(financialCalls);
+        assertThat(used()).isEqualByComparingTo("60");
+    }
 
     @Test void partialThenRemainingFullRefundAndDuplicateRequestsRestoreTheLimitOnce() {
         PaymentRefundResult partial = call("one", "40", false);

@@ -25,6 +25,7 @@ CREATE TABLE events (
     genre VARCHAR(50) NOT NULL,
     region VARCHAR(50) NOT NULL,
     theme VARCHAR(50) NOT NULL,
+    captcha_enabled BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -271,6 +272,7 @@ CREATE TABLE payment_refund_snapshots (
     refund_account_ciphertext TEXT,
     payment_refund_snapshot_id BIGSERIAL PRIMARY KEY,
     refund_amount INTEGER NOT NULL,
+    reservation_fee_refund_amount INTEGER NOT NULL DEFAULT 0 CHECK (reservation_fee_refund_amount >= 0),
     cancellation_fee_amount INTEGER NOT NULL DEFAULT 0,
     full_cancellation BOOLEAN NOT NULL,
     ticket_amount INTEGER NOT NULL DEFAULT 0,
@@ -309,6 +311,7 @@ CREATE TABLE payments (
     method VARCHAR(30) NOT NULL,
     status VARCHAR(30) NOT NULL,
     refunded_amount INTEGER NOT NULL DEFAULT 0,
+    reservation_fee_refunded_amount INTEGER NOT NULL DEFAULT 0 CHECK (reservation_fee_refunded_amount >= 0),
     cancellation_fee_amount INTEGER NOT NULL DEFAULT 0,
     idempotency_key VARCHAR(100) NOT NULL,
     payment_snapshot_id BIGINT NOT NULL UNIQUE REFERENCES payment_snapshots(payment_snapshot_id),
@@ -376,6 +379,8 @@ CREATE TABLE checkout_attempt_seats (
 CREATE TABLE payment_refund_processes (
     payment_refund_process_id BIGSERIAL PRIMARY KEY,
     refund_id BIGINT NOT NULL UNIQUE REFERENCES payment_refunds(payment_refund_id),
+    sanction_case_id BIGINT UNIQUE,
+    sanction_refund_failure VARCHAR(300),
     status VARCHAR(30) NOT NULL,
     failure_reason VARCHAR(1000),
     retry_count INTEGER NOT NULL DEFAULT 0,

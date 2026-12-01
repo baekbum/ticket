@@ -2,13 +2,8 @@ package dev.bum.admin_service.monitoring;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
-import org.springframework.web.util.UriComponentsBuilder;
-import org.springframework.web.client.RestClient;
 
-import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -19,13 +14,11 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class PrometheusQueryClient {
 
-    private final RestClient.Builder restClientBuilder;
-    @Value("${app.monitoring.prometheus-url:http://localhost:9090}")
-    private String prometheusUrl;
+    private final PrometheusFeignClient prometheus;
 
     public Double querySingleValue(String promql) {
 
-        JsonNode response = query(promql);
+        JsonNode response = prometheus.query(promql);
 
         if (response == null || !"success".equals(response.path("status").asText())) {
             return null;
@@ -46,7 +39,7 @@ public class PrometheusQueryClient {
 
     public List<FailureMetricDetailResponse> queryDetails(String promql) {
 
-        JsonNode response = query(promql);
+        JsonNode response = prometheus.query(promql);
 
         if (response == null || !"success".equals(response.path("status").asText())) {
             return List.of();
@@ -74,23 +67,6 @@ public class PrometheusQueryClient {
             ));
         }
         return details;
-    }
-
-    private JsonNode query(String promql) {
-
-        URI uri = UriComponentsBuilder.fromUriString(prometheusUrl)
-                .path("/api/v1/query")
-                .queryParam("query", promql)
-                .build()
-                .encode(StandardCharsets.UTF_8)
-                .toUri();
-
-        JsonNode response = restClientBuilder.build()
-                .get()
-                .uri(uri)
-                .retrieve()
-                .body(JsonNode.class);
-        return response;
     }
 
     private Double parseDouble(String textValue) {

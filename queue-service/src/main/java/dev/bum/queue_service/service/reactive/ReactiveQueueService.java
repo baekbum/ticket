@@ -127,8 +127,8 @@ public class ReactiveQueueService {
 
         return logged("validate", request.eventId(), request.userId(),
                 () -> policies.validate(request.eventId(), true)
-                        .then(active.isActiveTokenValid(request.eventId(), request.userId(), request.token()))
-                        .map(valid -> new QueueValidateResponse(valid, valid ? "OK" : "INVALID_QUEUE_TOKEN")));
+                        .then(active.validateActiveToken(request.eventId(), request.userId(), request.token()))
+                        .defaultIfEmpty(new QueueValidateResponse(false, "INVALID_QUEUE_TOKEN")));
     }
 
     /**

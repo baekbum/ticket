@@ -73,7 +73,7 @@ class GatewayVirtualAccountIssuanceIntegrationTest {
             dev.bum.payment_gateway_service.service.gateway.virtualAccount.GatewayVirtualAccountCancelCommands.class,
             dev.bum.payment_gateway_service.service.financial.virtualAccount.BankVirtualAccountCancellationService.class,
             SecurityConfig.class, PaymentProviderTokenValidator.class,
-            MerchantAuthenticationService.class, FinancialSimulationHttpConfig.class, FinancialSimulationGatewayService.class, GatewayPaymentService.class,
+            MerchantAuthenticationService.class, PaymentGatewayFeignConfig.class, FinancialSimulationGatewayService.class, GatewayPaymentService.class,
             GatewayPaymentCommandService.class, GatewayVirtualAccountIssuanceService.class,
             GatewayVirtualAccountIssueCommandService.class, BankVirtualAccountIssuanceService.class,
             dev.bum.payment_gateway_service.service.financial.virtualAccount.BankAccountIssueGateCreator.class,

@@ -42,10 +42,8 @@ class GatewayRefundFeignTest {
         try {
             ObjectMapper json = new ObjectMapper();
             PaymentGatewayRefundFeignConfig config = new PaymentGatewayRefundFeignConfig();
-            assertThat(config.refundRequestOptions().connectTimeoutMillis()).isEqualTo(2000);
-            assertThat(config.refundRequestOptions().readTimeoutMillis()).isEqualTo(80000);
             PaymentGatewayRefundApplicationClient client = Feign.builder().contract(new SpringMvcContract())
-                    .retryer(config.refundRetryer()).options(config.refundRequestOptions())
+                    .retryer(config.refundRetryer())
                     .requestInterceptor(new PaymentGatewayMerchantFeignConfig()
                             .paymentGatewayMerchantRequestInterceptor(1L, "ticksy_test-refund-credential"))
                     .encoder((value, type, template) -> {

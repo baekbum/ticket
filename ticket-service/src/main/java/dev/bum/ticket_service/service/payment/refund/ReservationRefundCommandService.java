@@ -16,13 +16,15 @@ import dev.bum.ticket_service.jpa.reservation.reservationDiscount.ReservationDis
 import dev.bum.ticket_service.jpa.ticket.*;
 import dev.bum.ticket_service.service.reservation.reservation.CancellationFeeCalculator;
 import dev.bum.ticket_service.service.reservation.reservation.CancellationTicketValidator;
+import dev.bum.ticket_service.service.reservation.reservation.ReservationCancellationService;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import java.math.BigDecimal;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -50,6 +52,7 @@ public class ReservationRefundCommandService {
 
     // 기존 좌석·쿠폰·매수·Payment의 원자적 정리를 재사용한다.
     private final PaymentRefundProcessService completion;
+    private final ReservationCancellationService cancellation;
 
     // 계좌 원문은 암호문으로만 재시도에 보관한다.
     private final RefundAccountCipher cipher;
@@ -89,7 +92,8 @@ public class ReservationRefundCommandService {
         List<PaymentRefundProcess> previous = processes.findByRefundPaymentReservationOrderByPaymentRefundProcessIdDesc(reservation);
 
         for (PaymentRefundProcess process : previous) {
-            if (process.getStatus() == PaymentRefundProcessStatus.LOCAL_SUCCEEDED && sameTickets(process, ids)) {
+            if (process.getSanctionCaseId() == null
+                    && process.getStatus() == PaymentRefundProcessStatus.LOCAL_SUCCEEDED && sameTickets(process, ids)) {
                 process.validateRefundAccount(account);
                 return process.getPaymentRefundProcessId();
             }
@@ -97,6 +101,7 @@ public class ReservationRefundCommandService {
 
         for (PaymentRefundProcess process : previous) {
             if (active(process)) {
+                requireOrdinaryRefund(process);
                 if (!sameTickets(process, ids) || !sameAccount(process, account)) {
                     throw conflict(process);
                 }
@@ -129,7 +134,8 @@ public class ReservationRefundCommandService {
         CancellationFeeCalculator.CancellationRefundCalculation calculation = CancellationFeeCalculator.calculate(
                 reservation, payment, available, selected, discounts.findByReservation(reservation), full, capturedAt);
         PaymentRefundProcess process = PaymentRefundProcess.create(payment, selected, calculation.refundAmount(),
-                calculation.cancellationFeeAmount(), full, account, capturedAt, calculation.restoreCoupon());
+                calculation.cancellationFeeAmount(), full, account, capturedAt, calculation.restoreCoupon(),
+                calculation.reservationFeeRefundAmount());
         if (account != null) {
             process.getRefund().getSnapshot().captureAccountCiphertext(cipher.encrypt(account.getAccountNumber()));
         }
@@ -144,7 +150,150 @@ public class ReservationRefundCommandService {
 
         Reservation reservation = lock(userId, reservationId);
         payment(reservation);
-        ownedProcess(reservation, processId).withdrawalRequested();
+        PaymentRefundProcess process = ownedProcess(reservation, processId);
+        requireOrdinaryRefund(process);
+        process.withdrawalRequested();
+    }
+
+    public void cancelSanctionedBankReservation(String userId, long eventId, long reservationId, long caseId) {
+        Reservation reservation = lock(userId, reservationId);
+        if (reservation.getEvent().getEventId() != eventId) {
+            throw new AccessDeniedException("소명과 같은 회차의 예매만 처리할 수 있습니다.");
+        }
+
+        Optional<PaymentRefundProcess> previous = processes.findBySanctionCaseId(caseId);
+        if (previous.isPresent()) {
+            sanctionProcess(reservationId, caseId);
+            return;
+        }
+
+        Payment payment = payment(reservation);
+        if (payment.getMethod() != PaymentMethod.BANK_TRANSFER
+                || (reservation.getStatus() != ReservationStatus.PAID && reservation.getStatus() != ReservationStatus.PARTIALLY_CANCELLED)
+                || (payment.getStatus() != PaymentStatus.PAID && payment.getStatus() != PaymentStatus.PARTIALLY_REFUNDED)) {
+            throw new IllegalArgumentException("결제 완료된 무통장 예매만 이 방식으로 취소할 수 있습니다.");
+        }
+        if (processes.findByRefundPaymentReservationOrderByPaymentRefundProcessIdDesc(reservation).stream().anyMatch(this::active)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "이미 진행 중인 환불이 있습니다.");
+        }
+
+        List<Ticket> selected = tickets.findByReservation(reservation).stream()
+                .filter(ticket -> ticket.getStatus() == TicketStatus.PAID)
+                .toList();
+        if (selected.isEmpty()) {
+            throw new IllegalArgumentException("취소할 티켓이 없습니다.");
+        }
+        CancellationTicketValidator.validate(reservation, selected);
+
+        int reservationFee = payment.getReservationFeeAmount() - payment.getReservationFeeRefundedAmount();
+        int refundAmount = payment.getRefundableAmount() + reservationFee;
+        PaymentRefundProcess process = PaymentRefundProcess.create(
+                payment, selected, refundAmount, 0, true, null, LocalDateTime.now(clock), false, reservationFee);
+        process.bindSanction(caseId);
+        processes.saveAndFlush(process);
+        cancellation.cancelSanctionTickets(reservation, selected);
+        if (refundAmount == 0) {
+            process.gatewaySucceeded();
+            completion.completeLocal(process.getPaymentRefundProcessId());
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public SanctionRefundView findSanction(long reservationId, long caseId, String userId) {
+        PaymentRefundProcess process = sanctionProcess(reservationId, caseId);
+        if (userId != null) {
+            validateOwner(userId, process.getReservation());
+        }
+        return sanctionView(process);
+    }
+
+    public SanctionRefundView submitSanctionAccount(
+            String userId, long reservationId, long caseId, RefundAccountRequest input
+    ) {
+        lock(userId, reservationId);
+        PaymentRefundProcess process = sanctionProcess(reservationId, caseId);
+        RefundAccountRequest account = account(input);
+        if (process.getStatus() == PaymentRefundProcessStatus.LOCAL_SUCCEEDED) {
+            return sanctionView(process);
+        }
+        process.getRefund().getSnapshot().submitRefundAccount(account, cipher.encrypt(account.getAccountNumber()));
+        return sanctionView(process);
+    }
+
+    public void prepareSanctionExecution(long reservationId, long caseId) {
+        PaymentRefundProcess process = lockSanction(reservationId, caseId);
+        if (process.getStatus() == PaymentRefundProcessStatus.LOCAL_SUCCEEDED) {
+            return;
+        }
+        if (process.getRefund().getSnapshot().getRefundAccountCiphertext() == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "사용자가 환불 계좌를 제출해야 합니다.");
+        }
+        process.recordSanctionRefundFailure("환불 처리가 요청되었습니다. 최신 결과를 확인해주세요.");
+    }
+
+    @Transactional(timeout = 95)
+    public SanctionRefundView executeSanction(long reservationId, long caseId) {
+        PaymentRefundProcess process = lockSanction(reservationId, caseId);
+        if (process.getStatus() == PaymentRefundProcessStatus.LOCAL_SUCCEEDED) {
+            return sanctionView(process);
+        }
+        if (process.getRefund().getSnapshot().getRefundAccountCiphertext() == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "사용자가 환불 계좌를 제출해야 합니다.");
+        }
+        executeRefund(process.getPayment(), process, process.getPaymentRefundProcessId(), false);
+        if (process.getStatus() == PaymentRefundProcessStatus.WITHDRAWN) {
+            process.recordSanctionRefundFailure("해당 PG 환불 요청은 종료되었습니다. 원결제 처리 내역을 확인해주세요.");
+        } else {
+            process.recordSanctionRefundFailure(null);
+        }
+        return sanctionView(process);
+    }
+
+    public SanctionRefundView recordSanctionRejection(long reservationId, long caseId) {
+        PaymentRefundProcess process = lockSanction(reservationId, caseId);
+        if (process.getStatus() != PaymentRefundProcessStatus.LOCAL_SUCCEEDED) {
+            process.recordSanctionRefundFailure("PG가 환불을 거절했습니다. 결제 내역과 제출된 계좌를 확인해주세요.");
+            process.gatewayFailed(process.getSanctionRefundFailure());
+        }
+        return sanctionView(process);
+    }
+
+    private PaymentRefundProcess lockSanction(long reservationId, long caseId) {
+        PaymentRefundProcess process = sanctionProcess(reservationId, caseId);
+        lock(process.getReservation().getUserId(), reservationId);
+        entityManager.refresh(process);
+        return process;
+    }
+
+    private PaymentRefundProcess sanctionProcess(long reservationId, long caseId) {
+        return processes.findBySanctionCaseId(caseId)
+                .filter(process -> process.getReservation().getReservationId() == reservationId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "제재 환불을 찾을 수 없습니다."));
+    }
+
+    private SanctionRefundView sanctionView(PaymentRefundProcess process) {
+        PaymentRefundSnapshot snapshot = process.getRefund().getSnapshot();
+        SanctionRefundView.Status status;
+        if (process.getStatus() == PaymentRefundProcessStatus.LOCAL_SUCCEEDED) {
+            status = SanctionRefundView.Status.COMPLETED;
+        } else if (process.getStatus() == PaymentRefundProcessStatus.GATEWAY_FAILED
+                || process.getStatus() == PaymentRefundProcessStatus.WITHDRAWN) {
+            status = SanctionRefundView.Status.FAILED;
+        } else if (snapshot.getRefundAccountCiphertext() == null) {
+            status = SanctionRefundView.Status.ACCOUNT_REQUIRED;
+        } else if (process.getSanctionRefundFailure() != null) {
+            status = SanctionRefundView.Status.CONFIRMATION_REQUIRED;
+        } else {
+            status = SanctionRefundView.Status.READY;
+        }
+        return new SanctionRefundView(status, process.getRefundAmount(), snapshot.getRefundBankCompany(),
+                snapshot.getRefundAccountNumberMasked(), status == SanctionRefundView.Status.COMPLETED ? null : process.getSanctionRefundFailure());
+    }
+
+    private void requireOrdinaryRefund(PaymentRefundProcess process) {
+        if (process.getSanctionCaseId() != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "소명 상세에서 제재 환불을 확인해주세요.");
+        }
     }
 
     /**
@@ -161,6 +310,11 @@ public class ReservationRefundCommandService {
         Reservation reservation = lock(userId, reservationId);
         Payment payment = payment(reservation);
         PaymentRefundProcess process = ownedProcess(reservation, processId);
+        requireOrdinaryRefund(process);
+        return executeRefund(payment, process, processId, withdraw);
+    }
+
+    private RefundActionResponse executeRefund(Payment payment, PaymentRefundProcess process, long processId, boolean withdraw) {
 
         if (process.getStatus() == PaymentRefundProcessStatus.LOCAL_SUCCEEDED) {
             return response(process, true);
@@ -191,11 +345,7 @@ public class ReservationRefundCommandService {
             return response(process, withdraw);
         }
 
-        PaymentRefundSnapshot snapshot = process.getRefund().getSnapshot();
-        GatewayPaymentRefundRequest request = new GatewayPaymentRefundRequest(merchantId, reservation.getUserId(),
-                BigDecimal.valueOf(snapshot.getRefundAmount()), snapshot.getRefundBankCompany(),
-                payment.getMethod() == PaymentMethod.BANK_TRANSFER
-                        ? cipher.decrypt(snapshot.getRefundAccountCiphertext()) : null, snapshot.getRefundAccountHolder());
+        GatewayPaymentRefundRequest request = RefundGatewayRequestFactory.from(process, merchantId, cipher);
         String key = Long.toString(processId);
         PaymentRefundResult result = withdraw ? gateway.withdraw(payment.getPgPaymentId(), key, request)
                 : gateway.refund(payment.getPgPaymentId(), key, request);
@@ -227,6 +377,7 @@ public class ReservationRefundCommandService {
         Reservation reservation = reservations.findById(reservationId).orElseThrow();
         validateOwner(userId, reservation);
         return processes.findByRefundPaymentReservationOrderByPaymentRefundProcessIdDesc(reservation).stream()
+                .filter(process -> process.getSanctionCaseId() == null)
                 .map(PaymentRefundProcess::toResponse).toList();
     }
 

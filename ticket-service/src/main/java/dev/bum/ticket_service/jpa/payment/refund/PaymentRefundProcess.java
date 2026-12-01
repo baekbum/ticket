@@ -39,6 +39,20 @@ public class PaymentRefundProcess {
     @JoinColumn(name = "refund_id", nullable = false, unique = true)
     private PaymentRefund refund;
 
+    @Column(updatable = false, unique = true)
+    private Long sanctionCaseId;
+
+    @Column(length = 300)
+    private String sanctionRefundFailure;
+
+    public void bindSanction(long caseId) {
+        sanctionCaseId = caseId;
+    }
+
+    public void recordSanctionRefundFailure(String reason) {
+        sanctionRefundFailure = reason;
+    }
+
     // 결제 환불 처리 상태.
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
@@ -161,6 +175,22 @@ public class PaymentRefundProcess {
             boolean restoreCoupon
     ) {
 
+        return create(payment, tickets, amount, fee, full, account, capturedAt, restoreCoupon, 0);
+    }
+
+    // 최초 계산한 예매 수수료 반환분을 포함해 환불 신청을 생성한다.
+    public static PaymentRefundProcess create(
+            Payment payment,
+            List<Ticket> tickets,
+            Integer amount,
+            Integer fee,
+            boolean full,
+            RefundAccountRequest account,
+            LocalDateTime capturedAt,
+            boolean restoreCoupon,
+            int reservationFeeRefundAmount
+    ) {
+
         return PaymentRefundProcess.builder()
                 .refund(
                         PaymentRefund.builder()
@@ -171,6 +201,7 @@ public class PaymentRefundProcess {
                                                 .tickets(tickets)
                                                 .refundAmount(amount)
                                                 .cancellationFeeAmount(fee)
+                                                .reservationFeeRefundAmount(reservationFeeRefundAmount)
                                                 .fullCancellation(full)
                                                 .refundAccount(account)
                                                 .capturedAt(capturedAt)

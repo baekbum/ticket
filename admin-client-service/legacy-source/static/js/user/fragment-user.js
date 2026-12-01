@@ -10,6 +10,8 @@
     let currentSearchFilters = { userId: null, name: null, phoneNumber: null, email: null, birthDate: null, address: null, isBlacklisted: null, grade: null };
     let serverTotalPages    = 1;
     let currentSortFilters  = {};
+    let exactUserId = null;
+    let listRequest = 0;
 
     /* ─────────────────── 다중 선택 상태 ─────────────────── */
     let selectedIds = new Set(); // 선택한 사용자 ID를 숫자로 보관하는 집합
@@ -93,6 +95,8 @@
 
     /* ─────────────────── 목록 로드 ─────────────────── */
     window.loadUserList = async function (pageZeroIndexed = 0) {
+      const requestId = ++listRequest;
+      const lookupUserId = exactUserId;
       const pageSize  = parseInt(document.getElementById('pagination-size').value, 10);
       const sortArray = Object.keys(currentSortFilters).reduce((acc, field) => {
         if (currentSortFilters[field]) acc.push(`${field}-${currentSortFilters[field]}`);
@@ -102,10 +106,17 @@
       const cond = { ...currentSearchFilters, page: pageZeroIndexed, size: pageSize, sort: sortArray.length ? sortArray : null };
 
       try {
-        const res = await Fetch(`${USER_URL}/select`, { method: 'POST', headers, body: JSON.stringify(cond) });
-        if (!res.ok) { showToast('유저 목록 조회 실패', true); return; }
+        const res = lookupUserId
+          ? await Fetch(`${USER_URL}/select/id/${encodeURIComponent(lookupUserId)}`, { headers })
+          : await Fetch(`${USER_URL}/select`, { method: 'POST', headers, body: JSON.stringify(cond) });
+        const payload = await res.json();
+        if (requestId !== listRequest) return;
+        if (!res.ok && !(lookupUserId && payload.code === 'USER_NOT_FOUND')) {
+          showToast('유저 목록 조회 실패', true);
+          return;
+        }
 
-        const pagedModel = await res.json();
+        const pagedModel = lookupUserId ? { content: res.ok ? [payload] : [] } : payload;
         currentUserList  = pagedModel.content || [];
         serverTotalPages = (pagedModel.page?.totalPages || pagedModel.totalPages || 1);
         if (serverTotalPages < 1) serverTotalPages = 1;
@@ -650,6 +661,7 @@
 
     /* ─────────────────── 검색 ─────────────────── */
     window.triggerNormalSearch = function () {
+      exactUserId = null;
       currentSearchFilters = { userId: document.getElementById('search-id').value.trim() || null, name: null, phoneNumber: null, email: null, birthDate: null, address: null, isBlacklisted: null, grade: null };
       loadUserList(0);
     };
@@ -658,6 +670,7 @@
     window.closeSearchModal = function () { document.getElementById('search-modal').style.display = 'none'; };
 
     window.resetUserSearch = function () {
+      exactUserId = null;
       document.getElementById('search-id').value = '';
       document.querySelectorAll('#search-modal input').forEach(el => { el.value = ''; });
       document.querySelectorAll('#search-modal select').forEach(el => { el.selectedIndex = 0; });
@@ -666,6 +679,7 @@
     };
 
     window.submitDetailedSearch = function () {
+      exactUserId = null;
       const isBlackVal = document.getElementById('cond-blacklist').value;
       const gradeVal = document.getElementById('cond-grade').value;
       currentSearchFilters = {
@@ -687,5 +701,12 @@
       load: loadUserList,
       getTotalPages: function () { return serverTotalPages; }
     });
-    loadUserList(0);
+    window.addEventListener('admin:fragment-loaded', (event) => {
+      if (event.detail.menuName !== 'user') return;
+
+      const userId = event.detail.context?.userId;
+      exactUserId = typeof userId === 'string' ? userId.trim() || null : null;
+      if (exactUserId) document.getElementById('search-id').value = exactUserId;
+      return loadUserList(0);
+    });
   })();

@@ -2,6 +2,19 @@ server:
   port: 8084
 
 spring:
+
+  config:
+    import: classpath:internal-feign.yaml
+  cloud:
+    openfeign:
+      client:
+        config:
+          ticketing-explanation-reservation-client:
+            followRedirects: false
+  servlet:
+    multipart:
+      max-file-size: 3MB
+      max-request-size: 10MB
   data:
     redis:
       host: ${TOKEN_STATE_REDIS_HOST:localhost}
@@ -44,6 +57,10 @@ topic:
   audit:
     log:
       name: audit-log
+  ticketing:
+    detection:
+      log:
+        name: ticketing-detection-log
 
 token:
   secret: ticket-project-secret-value-is-made-by-random
@@ -61,9 +78,13 @@ management:
       application: ${spring.application.name}
 
 app:
+  ticketing-explanation:
+    ticket-url: ${APP_TICKETING_EXPLANATION_TICKET_URL:http://localhost:8082}
   kafka:
     login-log:
       group-id: audit-login-log-group
+    ticketing-detection-log:
+      group-id: audit-ticketing-detection-log-group
   kafka-dlt:
     slack:
       enabled: true

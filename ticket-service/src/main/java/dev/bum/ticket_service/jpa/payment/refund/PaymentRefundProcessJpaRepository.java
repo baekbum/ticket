@@ -17,6 +17,8 @@ public interface PaymentRefundProcessJpaRepository
 
     List<PaymentRefundProcess> findByRefundPaymentReservationOrderByPaymentRefundProcessIdDesc(Reservation reservation);
 
+    Optional<PaymentRefundProcess> findBySanctionCaseId(Long sanctionCaseId);
+
     @Query("select p.refund.payment.reservation.reservationId from PaymentRefundProcess p"
             + " where p.paymentRefundProcessId = :id")
     Optional<Long> findReservationIdById(@Param("id") Long id);

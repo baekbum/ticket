@@ -45,6 +45,10 @@ topic:
   audit:
     log:
       name: ${TOPIC_AUDIT_LOG_NAME:audit-log}
+  ticketing:
+    detection:
+      log:
+        name: ${TOPIC_TICKETING_DETECTION_LOG_NAME:ticketing-detection-log}
 
 management:
   endpoints:
@@ -59,9 +63,13 @@ management:
       application: ${spring.application.name}
 
 app:
+  ticketing-explanation:
+    ticket-url: ${APP_TICKETING_EXPLANATION_TICKET_URL:http://ticket-service:8080}
   kafka:
     login-log:
       group-id: ${KAFKA_LOGIN_LOG_GROUP_ID:audit-login-log-group}
+    ticketing-detection-log:
+      group-id: ${KAFKA_TICKETING_DETECTION_LOG_GROUP_ID:audit-ticketing-detection-log-group}
   kafka-dlt:
     slack:
       enabled: ${APP_KAFKA_DLT_SLACK_ENABLED:true}

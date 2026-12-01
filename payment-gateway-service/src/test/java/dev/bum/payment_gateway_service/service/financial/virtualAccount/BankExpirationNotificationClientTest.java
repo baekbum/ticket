@@ -8,6 +8,8 @@ import org.springframework.http.*;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.client.MockRestServiceServer;
+import dev.bum.payment_gateway_service.feign.FeignTestSupport;
+import dev.bum.payment_gateway_service.feign.FinancialSimulationFeignClient;
 import org.springframework.web.client.RestClient;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -28,7 +30,8 @@ class BankExpirationNotificationClientTest {
     @BeforeEach void setup() {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
-        client = new BankExpirationNotificationClient(builder.build(), new MockEnvironment());
+        client = new BankExpirationNotificationClient(FeignTestSupport.client(FinancialSimulationFeignClient.class,
+                FeignTestSupport.transport(builder.build())), new MockEnvironment());
         ReflectionTestUtils.setField(client, "configuredBaseUrl", "http://pg");
     }
 

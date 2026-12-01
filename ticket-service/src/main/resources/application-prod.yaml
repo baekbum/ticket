@@ -40,33 +40,18 @@ spring:
     admin:
       properties:
         auto.create.topics.enable: false
-  cloud:
-    openfeign:
-      client:
-        config:
-          default:
-            connectTimeout: 1000
-            readTimeout: 3000
-            loggerLevel: basic
-          payment-gateway-transaction-client:
-            connectTimeout: 1000
-            readTimeout: 3000
-            loggerLevel: basic
-          queue-service-client:
-            connectTimeout: 500
-            readTimeout: 1000
-            loggerLevel: basic
 
 token:
   secret: ${TOKEN_SECRET}
 
 topic:
-  payment:
-    completed:
-      name: ${TOPIC_PAYMENT_COMPLETED_NAME:payment-completed}
   audit:
     log:
       name: ${TOPIC_AUDIT_LOG_NAME:audit-log}
+  ticketing:
+    detection:
+      log:
+        name: ${TOPIC_TICKETING_DETECTION_LOG_NAME:ticketing-detection-log}
 
 app:
   virtual-account:
