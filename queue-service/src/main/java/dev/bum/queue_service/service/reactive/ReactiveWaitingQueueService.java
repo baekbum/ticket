@@ -127,10 +127,16 @@ public class ReactiveWaitingQueueService {
                         .map(Optional::of)
                         .defaultIfEmpty(Optional.empty())
                         .flatMap(eta -> waitingCount(eventId)
-                                .map(count -> new QueueStatusResponse(
-                                        eventId, STATUS_WAITING, rank.orElse(null), count, token,
-                                        properties.getWaitingTokenTtl().toSeconds(), eta.orElse(null),
-                                        eta.map(time -> time.plus(properties.getActiveTokenTtl())).orElse(null)))));
+                                .map(count -> QueueStatusResponse.builder()
+                                        .eventId(eventId)
+                                        .status(STATUS_WAITING)
+                                        .rank(rank.orElse(null))
+                                        .waitingCount(count)
+                                        .token(token)
+                                        .expiresInSeconds(properties.getWaitingTokenTtl().toSeconds())
+                                        .estimatedEntryAt(eta.orElse(null))
+                                        .activeTokenExpiresAt(eta.map(time -> time.plus(properties.getActiveTokenTtl())).orElse(null))
+                                        .build())));
     }
 
     /**

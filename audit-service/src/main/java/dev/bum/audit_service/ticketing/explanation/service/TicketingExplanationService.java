@@ -47,7 +47,9 @@ public class TicketingExplanationService {
         }
 
         TicketingExplanationEntity explanation = explanations.findByDetectionLogId(logId)
-                .orElseGet(() -> explanations.save(new TicketingExplanationEntity(detection)));
+                .orElseGet(() -> explanations.save(TicketingExplanationEntity.builder()
+                        .detectionLog(detection)
+                        .build()));
 
         if (explanation.getStatus() == Status.PENDING_REVIEW) {
             String note = request != null && StringUtils.hasText(request.note()) ? request.note().strip() : null;

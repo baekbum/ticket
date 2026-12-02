@@ -13,6 +13,7 @@ import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import lombok.AccessLevel;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
@@ -89,6 +90,7 @@ public class Notice {
     private long version;
 
     // 전달받은 값으로 공지사항 객체를 초기화한다.
+    @Builder(access = AccessLevel.PRIVATE)
     private Notice(String title, String content, NoticeCategory category, String authorId) {
 
         this.title = Objects.requireNonNull(title);
@@ -101,7 +103,12 @@ public class Notice {
     // 공지사항을 생성한다.
     public static Notice create(String title, String content, NoticeCategory category, String authorId) {
 
-        return new Notice(title, content, category, authorId);
+        return builder()
+                .title(title)
+                .content(content)
+                .category(category)
+                .authorId(authorId)
+                .build();
     }
 
     // 공지사항을 수정한다.

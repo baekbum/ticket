@@ -13,6 +13,7 @@ import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import lombok.AccessLevel;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
@@ -81,6 +82,7 @@ public class Faq {
     private long version;
 
     // 전달받은 값으로 자주 묻는 질문 객체를 초기화한다.
+    @Builder(access = AccessLevel.PRIVATE)
     private Faq(String question, String answer, FaqCategory category, int displayOrder, String authorId) {
 
         this.question = Objects.requireNonNull(question);
@@ -100,7 +102,13 @@ public class Faq {
             String authorId
     ) {
 
-        return new Faq(question, answer, category, displayOrder, authorId);
+        return builder()
+                .question(question)
+                .answer(answer)
+                .category(category)
+                .displayOrder(displayOrder)
+                .authorId(authorId)
+                .build();
     }
 
     // 자주 묻는 질문을 수정한다.

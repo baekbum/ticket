@@ -9,6 +9,7 @@ import lombok.NoArgsConstructor;
 import java.time.Instant;
 
 import static dev.bum.audit_service.ticketing.explanation.dto.TicketingExplanation.*;
+import lombok.Builder;
 
 @Getter
 @Entity
@@ -48,6 +49,7 @@ public class TicketingExplanationEntity {
 
     private Instant cancellationTargetSelectedAt;
 
+    @Builder
     public TicketingExplanationEntity(TicketingDetectionLogEntity detectionLog) {
 
         this.detectionLog = detectionLog;
@@ -71,33 +73,33 @@ public class TicketingExplanationEntity {
 
     public Case toCase() {
 
-        return new Case(
-                id,
-                detectionLog.getId(),
-                detectionLog.getEventId(),
-                detectionLog.getUserId(),
-                detectionLog.getDetectionType(),
-                detectionLog.getOccurredAt(),
-                status,
-                explanationRequestedAt,
-                currentRound,
-                reviewedBy,
-                reviewedAt,
-                reviewNote
-        );
+        return Case.builder()
+                .id(id)
+                .detectionLogId(detectionLog.getId())
+                .eventId(detectionLog.getEventId())
+                .userId(detectionLog.getUserId())
+                .detectionType(detectionLog.getDetectionType())
+                .detectedAt(detectionLog.getOccurredAt())
+                .status(status)
+                .explanationRequestedAt(explanationRequestedAt)
+                .currentRound(currentRound)
+                .reviewedBy(reviewedBy)
+                .reviewedAt(reviewedAt)
+                .reviewNote(reviewNote)
+                .build();
     }
 
     public MyCase toMyCase() {
 
-        return new MyCase(
-                id,
-                detectionLog.getEventId(),
-                detectionLog.getDetectionType(),
-                detectionLog.getOccurredAt(),
-                status,
-                explanationRequestedAt,
-                currentRound
-        );
+        return MyCase.builder()
+                .id(id)
+                .eventId(detectionLog.getEventId())
+                .detectionType(detectionLog.getDetectionType())
+                .detectedAt(detectionLog.getOccurredAt())
+                .status(status)
+                .explanationRequestedAt(explanationRequestedAt)
+                .currentRound(currentRound)
+                .build();
     }
 
     public CancellationTarget toCancellationTarget() {
