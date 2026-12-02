@@ -89,4 +89,10 @@ public class InAppNotification {
         this.requestedAt = requestedAt;
         this.sourceKey = sourceKey;
     }
+
+    public void markRead(Instant readAt) {
+        if (this.readAt == null) {
+            this.readAt = readAt;
+        }
+    }
 }

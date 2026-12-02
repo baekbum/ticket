@@ -582,3 +582,15 @@ ALTER TABLE in_app_notifications ALTER COLUMN recipient_user_id DROP NOT NULL;
 
 CREATE UNIQUE INDEX IF NOT EXISTS uk_in_app_notification_source
     ON in_app_notifications (source_key);
+
+-- 전체 공지의 읽음 상태는 사용자별로 보관한다.
+CREATE TABLE IF NOT EXISTS in_app_notification_reads (
+    notification_read_id BIGSERIAL PRIMARY KEY,
+    notification_id BIGINT NOT NULL,
+    user_id VARCHAR(50) NOT NULL,
+    read_at TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+
+    CONSTRAINT fk_in_app_notification_read_notification FOREIGN KEY (notification_id)
+        REFERENCES in_app_notifications(notification_id),
+    CONSTRAINT uk_in_app_notification_read_user UNIQUE (notification_id, user_id)
+);
