@@ -548,7 +548,7 @@ CREATE TABLE gateway_bank_cancellation_receipts (
 -- 소명, 공지, 예매, 쿠폰 및 가상계좌 입금에 관한 사용자 인앱 알림.
 CREATE TABLE IF NOT EXISTS in_app_notifications (
     notification_id BIGSERIAL PRIMARY KEY,
-    recipient_user_id VARCHAR(50) NOT NULL,
+    recipient_user_id VARCHAR(50),
     explanation_id BIGINT,
     request_round INTEGER,
     type VARCHAR(30) NOT NULL,
@@ -558,6 +558,7 @@ CREATE TABLE IF NOT EXISTS in_app_notifications (
     read_at TIMESTAMP(6) WITH TIME ZONE,
 
     CONSTRAINT uk_in_app_notification_request UNIQUE (recipient_user_id, explanation_id, request_round),
+    CONSTRAINT chk_in_app_notification_recipient CHECK ((type = 'NOTICE') = (recipient_user_id IS NULL)),
     CONSTRAINT chk_in_app_notification_explanation CHECK (
         (type IN ('EXPLANATION_REQUESTED', 'REEXPLANATION_REQUESTED')
             AND explanation_id IS NOT NULL AND request_round IS NOT NULL AND request_round > 0)
@@ -575,3 +576,9 @@ CREATE INDEX IF NOT EXISTS idx_in_app_notification_recipient_latest
 
 CREATE INDEX IF NOT EXISTS idx_in_app_notification_recipient_read
     ON in_app_notifications (recipient_user_id, read_at);
+
+ALTER TABLE in_app_notifications ADD COLUMN IF NOT EXISTS source_key VARCHAR(200);
+ALTER TABLE in_app_notifications ALTER COLUMN recipient_user_id DROP NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_in_app_notification_source
+    ON in_app_notifications (source_key);

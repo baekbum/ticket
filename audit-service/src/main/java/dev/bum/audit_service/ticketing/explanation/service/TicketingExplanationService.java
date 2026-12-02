@@ -8,6 +8,9 @@ import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationSanct
 import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationSanctionRepository;
 import dev.bum.audit_service.ticketing.explanation.repository.TicketingExplanationDetailsRepository;
 import dev.bum.common.feign.dto.CustomPageResponse;
+import dev.bum.common.kafka.event.InAppNotificationEvent;
+import dev.bum.common.notification.outbox.NotificationOutboxService;
+import dev.bum.common.service.ticket.notification.InAppNotificationType;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -35,6 +38,7 @@ public class TicketingExplanationService {
     private final TicketingExplanationSanctionRepository sanctions;
     private final TicketingExplanationDetailsRepository details;
     private final TicketingDetectionLogJpaRepository detections;
+    private final NotificationOutboxService notificationOutbox;
 
     @Transactional
     public Case openFromDetection(long logId, String actor, Note request) {
@@ -171,8 +175,19 @@ public class TicketingExplanationService {
 
     private void transition(TicketingExplanationEntity explanation, Action action, Status status, String actor, String note) {
 
-        explanation.transition(action, status, actor, note, Instant.now());
+        Instant now = Instant.now();
+        explanation.transition(action, status, actor, note, now);
         details.record(explanation, action, actor, note);
+        if (action == Action.REQUEST || action == Action.REQUEST_AGAIN) {
+            notificationOutbox.enqueue(InAppNotificationEvent.builder()
+                    .type(action == Action.REQUEST ? InAppNotificationType.EXPLANATION_REQUESTED
+                            : InAppNotificationType.REEXPLANATION_REQUESTED)
+                    .recipientUserId(explanation.getDetectionLog().getUserId())
+                    .sourceId(explanation.getId())
+                    .requestRound(explanation.getCurrentRound())
+                    .requestedAt(now)
+                    .build());
+        }
     }
 
     private TicketingExplanationEntity findMine(long id, String userId) {

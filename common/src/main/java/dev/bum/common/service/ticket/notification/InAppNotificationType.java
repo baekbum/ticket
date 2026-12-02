@@ -1,4 +1,4 @@
-package dev.bum.ticket_service.jpa.notification;
+package dev.bum.common.service.ticket.notification;
 
 public enum InAppNotificationType {
     EXPLANATION_REQUESTED,

@@ -106,6 +106,10 @@ public class UserCoupon {
         this.usedAt = usedAt != null ? usedAt : LocalDateTime.now();
     }
 
+    public void expire() {
+        this.status = UserCouponStatus.EXPIRED;
+    }
+
     // 사용한 쿠폰을 다시 사용 가능한 상태로 복원한다.
     public void restore(LocalDateTime now) {
 

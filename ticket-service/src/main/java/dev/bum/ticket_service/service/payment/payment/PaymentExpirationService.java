@@ -15,12 +15,14 @@ import dev.bum.ticket_service.jpa.seat.Seat;
 import dev.bum.ticket_service.jpa.ticket.Ticket;
 import dev.bum.ticket_service.jpa.ticket.TicketRepository;
 import dev.bum.ticket_service.service.seat.SeatCacheService;
+import dev.bum.ticket_service.service.notification.InAppNotificationService;
 import dev.bum.ticket_service.service.ticket.TicketPurchaseCountService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -43,6 +45,7 @@ public class PaymentExpirationService {
     private final SeatCacheService seatCacheService;
     // 티켓 구매 수량 업무 처리를 담당하는 서비스.
     private final TicketPurchaseCountService ticketPurchaseCountService;
+    private final InAppNotificationService notifications;
 
     /**
      * 만료 대상 결제를 락으로 재조회한 뒤 결제, 예매, 티켓, 좌석, 배송, 쿠폰 상태를 함께 정리한다.
@@ -71,8 +74,14 @@ public class PaymentExpirationService {
                 .toList();
 
         ticketPurchaseCountService.release(reservation, tickets);
+        boolean issuedDeposit = payment.getMethod() == PaymentMethod.BANK_TRANSFER
+                && (payment.getStatus() == PaymentStatus.WAITING_DEPOSIT || payment.getGatewayBankCompany() != null);
         payment.expire();
         reservation.expire();
+        if (issuedDeposit) {
+            notifications.depositExpired(reservation.getUserId(), payment.getPaymentId(),
+                    reservation.getEvent().getTitle(), Instant.now());
+        }
         tickets.forEach(ticket -> {
             ticket.expire();
             ticket.getSeat().available();

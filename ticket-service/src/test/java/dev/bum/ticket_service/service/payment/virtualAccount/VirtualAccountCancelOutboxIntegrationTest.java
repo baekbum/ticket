@@ -63,6 +63,8 @@ import static org.mockito.Mockito.*;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class VirtualAccountCancelOutboxIntegrationTest {
+
+    @MockitoBean dev.bum.ticket_service.service.notification.InAppNotificationService inAppNotifications;
     @Configuration @EnableAutoConfiguration
     @EntityScan(basePackages = "dev.bum.ticket_service.jpa")
     @EnableJpaRepositories(basePackages = "dev.bum.ticket_service.jpa")

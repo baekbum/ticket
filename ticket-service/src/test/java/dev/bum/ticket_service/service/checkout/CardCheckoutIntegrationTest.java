@@ -51,6 +51,8 @@ import static org.mockito.Mockito.*;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class CardCheckoutIntegrationTest {
 
+    @MockitoBean dev.bum.ticket_service.service.notification.InAppNotificationService inAppNotifications;
+
     @DynamicPropertySource static void database(DynamicPropertyRegistry properties) {
         String url = System.getenv("CARD_CHECKOUT_TEST_POSTGRES_URL");
         if (url != null && !url.matches("jdbc:postgresql://127\\.0\\.0\\.1:\\d+/card_checkout_test")) throw new IllegalArgumentException("격리된 카드 테스트 DB만 사용합니다.");
