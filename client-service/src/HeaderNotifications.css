@@ -110,11 +110,28 @@
 
 .header-notifications-list li {
   position: relative;
+  border-radius: 11px;
+}
+
+.top-menu .header-notifications-item {
   display: grid;
+  width: 100%;
   gap: 6px;
   padding: 12px 11px 12px 22px;
-  border-radius: 11px;
+  border-radius: inherit;
+  color: var(--live-ink);
+  font-weight: 400;
+  text-align: left;
   overflow-wrap: anywhere;
+}
+
+.top-menu .header-notifications-item:hover:not(:disabled) {
+  background: #e4f0e5;
+  color: var(--live-ink);
+}
+
+.top-menu .header-notifications-item:focus-visible {
+  outline-offset: -3px;
 }
 
 .header-notifications-list li.is-unread {
@@ -145,12 +162,11 @@
   line-height: 1.45;
 }
 
-.header-notifications-list p,
 .header-notifications-state p {
   margin: 0;
 }
 
-.header-notifications-list p {
+.header-notifications-preview {
   display: -webkit-box;
   overflow: hidden;
   color: var(--live-muted);
@@ -173,6 +189,15 @@
   padding: 30px 16px;
   color: var(--live-muted);
   text-align: center;
+}
+
+.header-notifications-read-error {
+  margin: 8px 12px 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fff3f2;
+  color: #9e302b;
+  font-size: 12px;
 }
 
 .top-menu .header-notifications-state button {

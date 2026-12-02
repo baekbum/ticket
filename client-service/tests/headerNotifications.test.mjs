@@ -24,10 +24,10 @@ const endpoint = '/ticket/api/v1/notifications';
 const trigger = () => document.querySelector('.header-notifications-trigger');
 const panel = () => document.querySelector('.header-notifications-panel');
 
-async function mount(request) {
+async function mount(request, onOpenExplanation = () => {}) {
   document.body.innerHTML = '<div id="root"></div>';
   const root = createRoot(document.getElementById('root'));
-  await act(async () => root.render(React.createElement(HeaderNotifications, { request })));
+  await act(async () => root.render(React.createElement(HeaderNotifications, { request, onOpenExplanation })));
   return async () => act(async () => root.unmount());
 }
 
@@ -126,6 +126,64 @@ test('목록을 닫고 다시 열면 이전 요청의 응답으로 새 목록을
     }));
     assert.ok(panel().textContent.includes('표시할 알림이 없습니다.'));
     assert.ok(!panel().textContent.includes('이전 응답'));
+  } finally {
+    await close();
+  }
+});
+
+test('읽음 처리 뒤 서버의 미읽음 상태로 빨간 점을 갱신하고 소명 상세를 연다', async () => {
+  const calls = [];
+  const unread = new Set([8, 9]);
+  const notifications = [
+    { notificationId: 8, explanationId: null, type: 'NOTICE', title: '공지' },
+    { notificationId: 9, explanationId: 47, type: 'REEXPLANATION_REQUESTED', title: '재소명 요청' },
+  ].map((item) => ({ ...item, messagePreview: null, requestedAt: '2026-12-02T03:10:00Z', readAt: null }));
+  const close = await mount(async (url, options) => {
+    calls.push([options.method, url]);
+    if (url === `${endpoint}/unread`) return { hasUnread: unread.size > 0 };
+    if (options.method === 'PUT') {
+      const id = Number(url.split('/').at(-2));
+      assert.equal(unread.delete(id), true);
+      return;
+    }
+    return { content: notifications };
+  }, (explanationId) => calls.push(['NAVIGATE', explanationId]));
+
+  try {
+    await act(async () => trigger().click());
+    calls.length = 0;
+
+    await act(async () => panel().querySelectorAll('.header-notifications-item')[0].click());
+    assert.deepEqual(calls, [['PUT', `${endpoint}/8/read`], ['GET', `${endpoint}/unread`]]);
+    assert.ok(document.querySelector('.header-notifications-dot'));
+    assert.equal(panel().querySelectorAll('.is-unread').length, 1);
+
+    calls.length = 0;
+    await act(async () => panel().querySelectorAll('.header-notifications-item')[1].click());
+    assert.deepEqual(calls, [['PUT', `${endpoint}/9/read`], ['GET', `${endpoint}/unread`], ['NAVIGATE', 47]]);
+    assert.equal(document.querySelector('.header-notifications-dot'), null);
+    assert.equal(panel(), null);
+  } finally {
+    await close();
+  }
+});
+
+test('읽음 처리에 실패하면 목록을 유지하고 상세로 이동하지 않는다', async () => {
+  const close = await mount(async (url, options) => {
+    if (url === `${endpoint}/unread`) return { hasUnread: true };
+    if (options.method === 'PUT') throw new Error('request failed');
+    return { content: [{
+      notificationId: 7, explanationId: 47, type: 'EXPLANATION_REQUESTED', title: '소명 요청',
+      messagePreview: null, requestedAt: '2026-12-02T03:10:00Z', readAt: null,
+    }] };
+  }, () => assert.fail('실패한 요청으로 이동하면 안 된다'));
+
+  try {
+    await act(async () => trigger().click());
+    await act(async () => panel().querySelector('.header-notifications-item').click());
+    assert.match(panel().querySelector('[role="alert"]').textContent, /읽음 처리하지 못했습니다/);
+    assert.ok(panel().querySelector('.is-unread'));
+    assert.ok(document.querySelector('.header-notifications-dot'));
   } finally {
     await close();
   }

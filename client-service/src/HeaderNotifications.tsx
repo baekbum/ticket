@@ -6,11 +6,13 @@ type Request = ReturnType<typeof createAuthenticatedRequest>;
 type Notification = {
   notificationId: number;
   type: string;
+  explanationId: number | null;
   title: string;
   messagePreview: string | null;
   requestedAt: string;
-  readAt: string | null;
+  isUnread: boolean;
 };
+type NotificationResponse = Omit<Notification, 'isUnread'> & { readAt: string | null };
 type ListState =
   | { status: 'loading' }
   | { status: 'ready'; notifications: Notification[] }
@@ -29,15 +31,21 @@ function notificationPreview(notification: Notification): string {
     : '');
 }
 
-export default function HeaderNotifications({ request }: { request: Request }): ReactElement {
+export default function HeaderNotifications({ request, onOpenExplanation }: {
+  request: Request;
+  onOpenExplanation: (explanationId: number) => void;
+}): ReactElement {
   const [hasUnread, setHasUnread] = useState<boolean>(false);
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [list, setList] = useState<ListState>({ status: 'loading' });
+  const [isReading, setIsReading] = useState<boolean>(false);
+  const [readError, setReadError] = useState<string>('');
   const panelId: string = useId();
   const container = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const unreadRequest = useRef<AbortController | null>(null);
   const listRequest = useRef<AbortController | null>(null);
+  const readRequest = useRef<AbortController | null>(null);
 
   const refreshUnread = useCallback(async (): Promise<void> => {
     unreadRequest.current?.abort();
@@ -67,11 +75,16 @@ export default function HeaderNotifications({ request }: { request: Request }): 
       document.removeEventListener('visibilitychange', refreshWhenVisible);
       unreadRequest.current?.abort();
       listRequest.current?.abort();
+      readRequest.current?.abort();
     };
   }, [refreshUnread]);
 
   const close = useCallback((): void => {
     listRequest.current?.abort();
+    readRequest.current?.abort();
+    readRequest.current = null;
+    setIsReading(false);
+    setReadError('');
     setIsOpen(false);
   }, []);
 
@@ -108,11 +121,13 @@ export default function HeaderNotifications({ request }: { request: Request }): 
     setList({ status: 'loading' });
 
     try {
-      const result: { content: Notification[] } = await request(`${endpoint}?page=0&size=${latestLimit}`, {
+      const result: { content: NotificationResponse[] } = await request(`${endpoint}?page=0&size=${latestLimit}`, {
         method: 'GET', signal: controller.signal,
       });
       if (!controller.signal.aborted) {
-        setList({ status: 'ready', notifications: result.content.slice(0, latestLimit) });
+        const notifications: Notification[] = result.content.slice(0, latestLimit)
+          .map(({ readAt, ...notification }) => ({ ...notification, isUnread: readAt === null }));
+        setList({ status: 'ready', notifications });
       }
     } catch {
       if (!controller.signal.aborted) setList({ status: 'error' });
@@ -128,6 +143,44 @@ export default function HeaderNotifications({ request }: { request: Request }): 
     setIsOpen(true);
     void refreshUnread();
     void loadLatest();
+  }
+
+  async function openNotification(notification: Notification): Promise<void> {
+    if (readRequest.current) return;
+    setReadError('');
+
+    if (notification.isUnread) {
+      const controller: AbortController = new AbortController();
+      readRequest.current = controller;
+      setIsReading(true);
+      try {
+        await request<void>(`${endpoint}/${notification.notificationId}/read`, {
+          method: 'PUT', signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+
+        setList((current) => current.status === 'ready' ? {
+          status: 'ready',
+          notifications: current.notifications.map((item) => item.notificationId === notification.notificationId
+            ? { ...item, isUnread: false }
+            : item),
+        } : current);
+        void refreshUnread();
+      } catch {
+        if (!controller.signal.aborted) setReadError('알림을 읽음 처리하지 못했습니다. 다시 시도해 주세요.');
+        return;
+      } finally {
+        if (readRequest.current === controller) {
+          readRequest.current = null;
+          setIsReading(false);
+        }
+      }
+    }
+
+    if (notification.explanationId != null) {
+      close();
+      onOpenExplanation(notification.explanationId);
+    }
   }
 
   return (
@@ -152,7 +205,7 @@ export default function HeaderNotifications({ request }: { request: Request }): 
           className="header-notifications-panel"
           id={panelId}
           aria-labelledby={`${panelId}-title`}
-          aria-busy={list.status === 'loading'}
+          aria-busy={list.status === 'loading' || isReading}
         >
           <div className="header-notifications-heading">
             <h2 id={`${panelId}-title`}>알림</h2>
@@ -169,6 +222,7 @@ export default function HeaderNotifications({ request }: { request: Request }): 
               <button type="button" onClick={() => void loadLatest()}>다시 시도</button>
             </div>
           )}
+          {readError && <p className="header-notifications-read-error" role="alert">{readError}</p>}
           {list.status === 'ready' && (list.notifications.length === 0 ? (
             <p className="header-notifications-state">표시할 알림이 없습니다.</p>
           ) : (
@@ -176,14 +230,17 @@ export default function HeaderNotifications({ request }: { request: Request }): 
               {list.notifications.map((notification: Notification) => {
                 const preview: string = notificationPreview(notification);
                 return (
-                  <li key={notification.notificationId} className={notification.readAt === null ? 'is-unread' : undefined}>
-                    <div className="header-notifications-item-heading">
-                      <strong>{notification.title}</strong>
-                      <time dateTime={notification.requestedAt}>
-                        {requestedTime.format(new Date(notification.requestedAt))}
-                      </time>
-                    </div>
-                    {preview && <p>{preview}</p>}
+                  <li key={notification.notificationId} className={notification.isUnread ? 'is-unread' : undefined}>
+                    <button type="button" className="header-notifications-item" disabled={isReading}
+                      onClick={() => void openNotification(notification)}>
+                      <span className="header-notifications-item-heading">
+                        <strong>{notification.title}</strong>
+                        <time dateTime={notification.requestedAt}>
+                          {requestedTime.format(new Date(notification.requestedAt))}
+                        </time>
+                      </span>
+                      {preview && <span className="header-notifications-preview">{preview}</span>}
+                    </button>
                   </li>
                 );
               })}
