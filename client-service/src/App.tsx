@@ -1,4 +1,5 @@
 import MyTicketPage from './MyTicketPage';
+import HeaderNotifications from './HeaderNotifications';
 import SearchResultsPage from './SearchResultsPage';
 import EventDescription from './EventDescription';
 import { readSearch, type SearchQuery } from './searchQuery';
@@ -1292,6 +1293,7 @@ function Header({
         >
           이용안내
         </button>
+        {loginUserName && <HeaderNotifications key={loginUserName} request={request} />}
       </div>
 
       <div className="brand-row">
