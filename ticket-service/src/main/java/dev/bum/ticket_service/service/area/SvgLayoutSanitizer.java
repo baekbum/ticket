@@ -5,12 +5,15 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NamedNodeMap;
 import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
 import org.xml.sax.helpers.DefaultHandler;
 
 import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.transform.OutputKeys;
+import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
@@ -22,6 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Rebuilds a static SVG; simple local CSS is flattened into validated presentation attributes. */
@@ -101,7 +105,7 @@ public class SvgLayoutSanitizer {
             factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
             factory.setXIncludeAware(false);
             factory.setExpandEntityReferences(false);
-            var builder = factory.newDocumentBuilder();
+            DocumentBuilder builder = factory.newDocumentBuilder();
             builder.setErrorHandler(new DefaultHandler());
             Document source = builder.parse(new InputSource(new StringReader(svg)));
             Element root = source.getDocumentElement();
@@ -115,7 +119,7 @@ public class SvgLayoutSanitizer {
             transformers.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
             transformers.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
             transformers.setAttribute(XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
-            var transformer = transformers.newTransformer();
+            Transformer transformer = transformers.newTransformer();
             transformer.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION, "yes");
             StringWriter output = new StringWriter();
             transformer.transform(new DOMSource(clean), new StreamResult(output));
@@ -185,14 +189,14 @@ public class SvgLayoutSanitizer {
     private List<StyleRule> readStyleRules(Element root) {
 
         List<StyleRule> rules = new ArrayList<>();
-        var styles = root.getElementsByTagNameNS("*", "style");
+        NodeList styles = root.getElementsByTagNameNS("*", "style");
         for (int i = 0; i < styles.getLength(); i++) {
             Element style = (Element) styles.item(i);
             if (!allowedNamespace(style)) continue;
             String css = style.getTextContent().replaceAll("(?s)/\\*.*?\\*/", "");
             // Imports, conditional rules and font-face are outside the static subset.
             if (css.contains("@")) continue;
-            var matcher = CSS_RULE.matcher(css);
+            Matcher matcher = CSS_RULE.matcher(css);
             while (matcher.find()) {
                 Map<String, String> properties = readPresentationStyle(matcher.group(2));
                 for (String selector : matcher.group(1).split(",")) {
@@ -221,7 +225,7 @@ public class SvgLayoutSanitizer {
             String name = declaration.substring(0, colon).trim();
             String value = declaration.substring(colon + 1).trim();
             if ("font".equals(name)) {
-                var font = FONT.matcher(value);
+                Matcher font = FONT.matcher(value);
                 if (font.matches()) {
                     properties.put("font-style", font.group(1) == null ? "normal" : font.group(1));
                     properties.put("font-weight", font.group(2) == null ? "normal" : font.group(2));

@@ -1,6 +1,7 @@
 package dev.bum.ticket_service.service.payment.refund;
 
 import dev.bum.common.feign.dto.CustomPageResponse;
+import dev.bum.common.service.paymentgateway.refund.GatewayPaymentRefundRequest;
 import dev.bum.common.service.paymentgateway.refund.PaymentRefundResult;
 import dev.bum.common.service.ticket.coupon.coupon.enums.UserCouponStatus;
 import dev.bum.common.service.ticket.payment.dto.PaymentRefundProcessCondRequest;
@@ -157,7 +158,7 @@ public class PaymentRefundProcessService {
     @Transactional
     public void applyVerifiedGatewayRefund(Long processId, PaymentRefundResult result) {
         PaymentRefundProcess process = lockProcess(processId);
-        var beforeStatus = process.getStatus();
+        PaymentRefundProcessStatus beforeStatus = process.getStatus();
         requireReconciliationStatus(beforeStatus);
         if (beforeStatus == PaymentRefundProcessStatus.LOCAL_SUCCEEDED) return;
 
@@ -166,7 +167,7 @@ public class PaymentRefundProcessService {
                 throw new IllegalArgumentException("금융 요청 없이 완료 가능한 환불인지 확인할 수 없습니다.");
             }
         } else {
-            var request = RefundGatewayRequestFactory.from(process, merchantId, refundAccountCipher);
+            GatewayPaymentRefundRequest request = RefundGatewayRequestFactory.from(process, merchantId, refundAccountCipher);
             String paymentId = process.getPayment().getPgPaymentId();
             String requestId = processId.toString();
             boolean matches = result != null && "SUCCEEDED".equals(result.outcome())

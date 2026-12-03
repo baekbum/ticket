@@ -40,12 +40,12 @@ public class KafkaDlqConfig {
             @Value("${spring.kafka.listener.auto-startup:true}") boolean autoStartup
     ) {
 
-        var factory = new ConcurrentKafkaListenerContainerFactory<byte[], byte[]>();
+        ConcurrentKafkaListenerContainerFactory<byte[], byte[]> factory = new ConcurrentKafkaListenerContainerFactory<>();
         factory.setConsumerFactory(kafkaDlqConsumerFactory);
         factory.setAutoStartup(autoStartup);
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.RECORD);
         // DB 저장 실패를 건너뛰거나 다른 DLT로 이동시키지 않는다.
-        var errorHandler = new DefaultErrorHandler(new FixedBackOff(3000L, FixedBackOff.UNLIMITED_ATTEMPTS));
+        DefaultErrorHandler errorHandler = new DefaultErrorHandler(new FixedBackOff(3000L, FixedBackOff.UNLIMITED_ATTEMPTS));
         errorHandler.setClassifications(Map.of(), true);
         factory.setCommonErrorHandler(errorHandler);
         return factory;
