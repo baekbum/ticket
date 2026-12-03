@@ -10,10 +10,19 @@ public final class NoticeMapper {
 
     public static NoticeResponse toResponse(Notice notice) {
 
-        return new NoticeResponse(
-                notice.getId(), notice.getTitle(), notice.getContent(), notice.getCategory(), notice.getStatus(),
-                notice.getAuthorId(), notice.isPinned(), notice.getViewCount(), notice.getPublishedAt(),
-                notice.getCreatedAt(), notice.getUpdatedAt()
-        );
+        return NoticeResponse.builder()
+                .noticeId(notice.getId())
+                .title(notice.getTitle())
+                .content(notice.getContent())
+                .category(notice.getCategory())
+                .status(notice.getStatus())
+                .authorId(notice.getAuthorId())
+                .pinned(notice.isPinned())
+                .notifyUsers(notice.isNotifyUsers())
+                .viewCount(notice.getViewCount())
+                .publishedAt(notice.getPublishedAt())
+                .createdAt(notice.getCreatedAt())
+                .updatedAt(notice.getUpdatedAt())
+                .build();
     }
 }

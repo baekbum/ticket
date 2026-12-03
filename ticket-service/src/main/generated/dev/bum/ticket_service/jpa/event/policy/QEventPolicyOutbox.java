@@ -54,3 +54,4 @@ public class QEventPolicyOutbox extends EntityPathBase<EventPolicyOutbox> {
     }
 
 }
+

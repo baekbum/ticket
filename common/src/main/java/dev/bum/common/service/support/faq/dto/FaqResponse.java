@@ -2,9 +2,11 @@ package dev.bum.common.service.support.faq.dto;
 
 import dev.bum.common.service.support.faq.enums.FaqCategory;
 import dev.bum.common.service.support.notice.enums.PublicationStatus;
+import lombok.Builder;
 
 import java.time.LocalDateTime;
 
+@Builder
 public record FaqResponse(
         // 자주 묻는 질문 식별자.
         Long faqId,

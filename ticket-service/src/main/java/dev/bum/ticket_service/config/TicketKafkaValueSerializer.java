@@ -1,8 +1,10 @@
 package dev.bum.ticket_service.config;
 
+import dev.bum.common.kafka.event.InAppNotificationEvent;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
 import org.apache.kafka.common.serialization.StringSerializer;
 import org.springframework.kafka.support.serializer.DelegatingByTypeSerializer;
+import org.springframework.kafka.support.serializer.JsonSerializer;
 
 import java.util.Map;
 
@@ -13,7 +15,8 @@ public class TicketKafkaValueSerializer extends DelegatingByTypeSerializer {
 
         super(Map.of(
                 String.class, new StringSerializer(),
-                byte[].class, new ByteArraySerializer()
+                byte[].class, new ByteArraySerializer(),
+                InAppNotificationEvent.class, new JsonSerializer<InAppNotificationEvent>()
         ));
     }
 }

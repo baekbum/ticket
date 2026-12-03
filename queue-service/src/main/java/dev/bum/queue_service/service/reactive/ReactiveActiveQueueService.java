@@ -54,9 +54,17 @@ public class ReactiveActiveQueueService {
     public Mono<QueueValidateResponse> validateActiveToken(Long eventId, String userId, String token) {
         return activeTokenExpiresAt(eventId, userId, token)
                 .flatMap(expiresAt -> redis.opsForValue().get(keys.activeTokenIssuedAtKey(token))
-                        .map(issuedAt -> new QueueValidateResponse(true, "OK", expiresAt,
-                                Instant.ofEpochMilli(Long.parseLong(issuedAt))))
-                        .defaultIfEmpty(new QueueValidateResponse(true, "OK", expiresAt)));
+                        .map(issuedAt -> QueueValidateResponse.builder()
+                                .allowed(true)
+                                .reason("OK")
+                                .activeTokenExpiresAt(expiresAt)
+                                .activeTokenIssuedAt(Instant.ofEpochMilli(Long.parseLong(issuedAt)))
+                                .build())
+                        .defaultIfEmpty(QueueValidateResponse.builder()
+                                .allowed(true)
+                                .reason("OK")
+                                .activeTokenExpiresAt(expiresAt)
+                                .build()));
     }
 
     /**
@@ -96,9 +104,16 @@ public class ReactiveActiveQueueService {
                         .defaultIfEmpty(0L)
                         .map(waitingCount -> {
                             long expiresAt = score.longValue();
-                            return new QueueStatusResponse(eventId, STATUS_READY, 0L, waitingCount, activeToken,
-                                    Math.max(0L, (expiresAt - nowMillis()) / 1000),
-                                    Instant.now(), Instant.ofEpochMilli(expiresAt));
+                            return QueueStatusResponse.builder()
+                                    .eventId(eventId)
+                                    .status(STATUS_READY)
+                                    .rank(0L)
+                                    .waitingCount(waitingCount)
+                                    .token(activeToken)
+                                    .expiresInSeconds(Math.max(0L, (expiresAt - nowMillis()) / 1000))
+                                    .estimatedEntryAt(Instant.now())
+                                    .activeTokenExpiresAt(Instant.ofEpochMilli(expiresAt))
+                                    .build();
                         }));
     }
 

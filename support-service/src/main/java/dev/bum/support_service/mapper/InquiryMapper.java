@@ -13,17 +13,17 @@ public final class InquiryMapper {
 
     public static InquiryResponse toResponse(Inquiry inquiry, InquiryAnswer answer) {
 
-        return new InquiryResponse(
-                inquiry.getId(),
-                inquiry.getRequesterId(),
-                inquiry.getCategory(),
-                inquiry.getTitle(),
-                inquiry.getContent(),
-                inquiry.getStatus(),
-                answer == null ? null : toAnswerResponse(answer),
-                inquiry.getCreatedAt(),
-                inquiry.getUpdatedAt()
-        );
+        return InquiryResponse.builder()
+                .inquiryId(inquiry.getId())
+                .requesterId(inquiry.getRequesterId())
+                .category(inquiry.getCategory())
+                .title(inquiry.getTitle())
+                .content(inquiry.getContent())
+                .status(inquiry.getStatus())
+                .answer(answer == null ? null : toAnswerResponse(answer))
+                .createdAt(inquiry.getCreatedAt())
+                .updatedAt(inquiry.getUpdatedAt())
+                .build();
     }
 
     public static InquirySummaryResponse toSummaryResponse(Inquiry inquiry) {

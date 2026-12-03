@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
+import lombok.Builder;
 
 import java.time.OffsetDateTime;
 import java.time.Instant;
@@ -45,6 +46,7 @@ public final class TicketingExplanation {
     ) {
     }
 
+    @Builder
     public record Case(
             long id,
             long detectionLogId,
@@ -61,6 +63,7 @@ public final class TicketingExplanation {
     ) {
     }
 
+    @Builder
     public record MyCase(
             long id,
             long eventId,

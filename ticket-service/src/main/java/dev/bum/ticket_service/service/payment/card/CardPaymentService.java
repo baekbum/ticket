@@ -59,7 +59,10 @@ public class CardPaymentService {
         }
 
         if (payment.getMethod() != PaymentMethod.CREDIT_CARD) {
-            return new CardPaymentSettlementResponse(CardPaymentSettlementResponse.Outcome.REJECTED, payment.toResponse());
+            return CardPaymentSettlementResponse.builder()
+                    .outcome(CardPaymentSettlementResponse.Outcome.REJECTED)
+                    .payment(payment.toResponse())
+                    .build();
         }
 
         // 이미 결제를 완료한 건이므로 기존 결제 정보를 반환한다.
@@ -68,7 +71,10 @@ public class CardPaymentService {
                 || payment.getStatus() == PaymentStatus.PARTIALLY_REFUNDED) {
             validateTransaction(payment, request);
 
-            return new CardPaymentSettlementResponse(CardPaymentSettlementResponse.Outcome.COMPLETED, payment.toResponse());
+            return CardPaymentSettlementResponse.builder()
+                    .outcome(CardPaymentSettlementResponse.Outcome.COMPLETED)
+                    .payment(payment.toResponse())
+                    .build();
         }
 
         // 만료 시간이 지난 경우, 승인 거절 응답을 반환한다.
@@ -76,7 +82,10 @@ public class CardPaymentService {
 
             // gateway가 승인을 취소하기 전에 만료 처리와 예매 정리가 커밋되도록 예외 없이 반환한다.
             paymentExpirationService.expire(payment);
-            return new CardPaymentSettlementResponse(CardPaymentSettlementResponse.Outcome.REJECTED, payment.toResponse());
+            return CardPaymentSettlementResponse.builder()
+                    .outcome(CardPaymentSettlementResponse.Outcome.REJECTED)
+                    .payment(payment.toResponse())
+                    .build();
         }
 
         // 상태가 이미 만료, 취소, 실패 시 승인 거절 응답을 반환한다.
@@ -84,7 +93,10 @@ public class CardPaymentService {
                 || payment.getStatus() == PaymentStatus.CANCELLED
                 || payment.getStatus() == PaymentStatus.FAILED) {
 
-            return new CardPaymentSettlementResponse(CardPaymentSettlementResponse.Outcome.REJECTED, payment.toResponse());
+            return CardPaymentSettlementResponse.builder()
+                    .outcome(CardPaymentSettlementResponse.Outcome.REJECTED)
+                    .payment(payment.toResponse())
+                    .build();
         }
 
         validateGatewayCardCompletion(payment, payment.getReservation(), request);
@@ -95,7 +107,10 @@ public class CardPaymentService {
                 LocalDateTime.now()
         );
 
-        return new CardPaymentSettlementResponse(CardPaymentSettlementResponse.Outcome.COMPLETED, completed);
+        return CardPaymentSettlementResponse.builder()
+                .outcome(CardPaymentSettlementResponse.Outcome.COMPLETED)
+                .payment(completed)
+                .build();
     }
 
     /**

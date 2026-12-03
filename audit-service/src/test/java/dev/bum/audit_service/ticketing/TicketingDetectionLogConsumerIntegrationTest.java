@@ -129,6 +129,11 @@ class TicketingDetectionLogConsumerIntegrationTest {
     @Import({KafkaConsumerConfig.class, TicketingDetectionLogConsumer.class, TicketingDetectionLogPersistenceService.class})
     static class Config {
         @Bean
+        dev.bum.common.notification.outbox.NotificationOutboxService notificationOutbox() {
+            return mock(dev.bum.common.notification.outbox.NotificationOutboxService.class);
+        }
+
+        @Bean
         KafkaDltSlackNotifier kafkaDltSlackNotifier() {
             return mock(KafkaDltSlackNotifier.class);
         }

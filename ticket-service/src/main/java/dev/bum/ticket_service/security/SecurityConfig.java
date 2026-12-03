@@ -109,6 +109,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/*/checkout/**").hasAnyRole(ROLE_ADMIN_OR_USER)
                         .requestMatchers("/api/*/reservation/**").hasAnyRole(ROLE_ADMIN_OR_USER)
                         .requestMatchers("/api/*/ticket/**").hasAnyRole(ROLE_ADMIN_OR_USER)
+                        .requestMatchers("/api/*/notifications", "/api/*/notifications/**").hasAnyRole(ROLE_ADMIN_OR_USER)
 
                         // 나머지 모든 요청은 무조건 관리자(ADMIN)만 가능
                         .anyRequest().hasRole(ROLE_ADMIN)

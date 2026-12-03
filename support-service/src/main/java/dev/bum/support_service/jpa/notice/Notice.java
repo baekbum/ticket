@@ -13,8 +13,10 @@ import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import lombok.AccessLevel;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -65,6 +67,10 @@ public class Notice {
     @Column(name = "is_pinned", nullable = false)
     private boolean pinned;
 
+    @Column(name = "notify_users", nullable = false)
+    @ColumnDefault("FALSE")
+    private boolean notifyUsers;
+
     // 공지 상세 화면이 조회된 누적 횟수.
     @Column(name = "view_count", nullable = false)
     private long viewCount;
@@ -89,6 +95,7 @@ public class Notice {
     private long version;
 
     // 전달받은 값으로 공지사항 객체를 초기화한다.
+    @Builder(access = AccessLevel.PRIVATE)
     private Notice(String title, String content, NoticeCategory category, String authorId) {
 
         this.title = Objects.requireNonNull(title);
@@ -101,7 +108,12 @@ public class Notice {
     // 공지사항을 생성한다.
     public static Notice create(String title, String content, NoticeCategory category, String authorId) {
 
-        return new Notice(title, content, category, authorId);
+        return builder()
+                .title(title)
+                .content(content)
+                .category(category)
+                .authorId(authorId)
+                .build();
     }
 
     // 공지사항을 수정한다.
@@ -117,6 +129,12 @@ public class Notice {
 
         this.status = PublicationStatus.PUBLISHED;
         this.publishedAt = LocalDateTime.now();
+    }
+
+    public void changeNotifyUsers(boolean notifyUsers) {
+        if (publishedAt == null) {
+            this.notifyUsers = notifyUsers;
+        }
     }
 
     // 공지사항 처리에서 초안 상태로 구성한다.

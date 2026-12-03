@@ -29,6 +29,8 @@ public class QNotice extends EntityPathBase<Notice> {
 
     public final NumberPath<Long> id = createNumber("id", Long.class);
 
+    public final BooleanPath notifyUsers = createBoolean("notifyUsers");
+
     public final BooleanPath pinned = createBoolean("pinned");
 
     public final DateTimePath<java.time.LocalDateTime> publishedAt = createDateTime("publishedAt", java.time.LocalDateTime.class);

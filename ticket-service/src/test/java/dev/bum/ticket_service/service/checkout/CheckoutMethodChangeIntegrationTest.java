@@ -71,6 +71,8 @@ import static org.mockito.Mockito.*;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class CheckoutMethodChangeIntegrationTest {
 
+    @MockitoBean dev.bum.ticket_service.service.notification.InAppNotificationService inAppNotifications;
+
     @Configuration static class Config { @Bean Clock clock() { return Clock.system(ZoneId.of("Asia/Seoul")); } }
 
     @DynamicPropertySource static void database(DynamicPropertyRegistry properties) {

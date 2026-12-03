@@ -5,7 +5,9 @@ import dev.bum.common.service.support.notice.enums.PublicationStatus;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import lombok.Builder;
 
+@Builder
 public record UpdateNoticeRequest(
         // 제목.
         @NotBlank(message = "공지 제목을 입력해주세요.")
@@ -25,6 +27,9 @@ public record UpdateNoticeRequest(
         PublicationStatus status,
 
         // 상단 고정 여부.
-        boolean pinned
+        boolean pinned,
+
+        // 생략하면 최초 게시 알림 설정을 유지한다.
+        Boolean notifyUsers
 ) {
 }

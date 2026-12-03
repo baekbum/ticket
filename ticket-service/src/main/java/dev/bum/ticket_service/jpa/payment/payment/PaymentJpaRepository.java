@@ -43,6 +43,21 @@ public interface PaymentJpaRepository extends JpaRepository<Payment, Long> {
 
     Optional<Payment> findByPaymentNo(String paymentNo);
 
+    @Query("""
+            select p.paymentId from Payment p
+            where p.paymentId > :afterId and p.method = :method and p.status = :status
+              and coalesce(p.gatewayExpiresAt, p.expiresAt) > :now
+              and coalesce(p.gatewayExpiresAt, p.expiresAt) < :endOfDay
+            order by p.paymentId
+            """)
+    List<Long> findDepositReminderCandidateIds(
+            @Param("afterId") Long afterId,
+            @Param("method") PaymentMethod method,
+            @Param("status") PaymentStatus status,
+            @Param("now") LocalDateTime now,
+            @Param("endOfDay") LocalDateTime endOfDay,
+            Pageable page);
+
     // 기한은 조회 후보 선정에만 사용한다. 실제 만료는 PG의 확정 상태를 확인한 후 처리한다.
     @Query("""
             select p.paymentId from Payment p

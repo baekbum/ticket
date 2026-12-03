@@ -85,6 +85,8 @@ import static org.mockito.Mockito.times;
         CardPaymentService.class, PaymentService.class, CardPaymentNotificationService.class,
         dev.bum.ticket_service.service.payment.notification.BankDepositNotificationService.class})
 class PaymentModelIntegrationTest {
+
+    @MockitoBean dev.bum.ticket_service.service.notification.InAppNotificationService inAppNotifications;
     @MockitoBean Clock clock;
 
     @BeforeEach

@@ -5,10 +5,12 @@ import dev.bum.common.service.ticket.payment.enums.CardCompany;
 import dev.bum.common.service.ticket.payment.enums.PaymentMethod;
 import dev.bum.payment_gateway_service.jpa.gateway.GatewayPayment;
 import dev.bum.payment_gateway_service.jpa.gateway.GatewayPaymentStatus;
+import lombok.Builder;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+@Builder
 public record GatewayPaymentResponse(
         // PG가 yyyyMMdd + UUID로 생성한 문자열 거래 식별자. 기존 거래의 36자 UUID도 유지한다.
         String pgPaymentId,
@@ -50,9 +52,19 @@ public record GatewayPaymentResponse(
     // 영속 엔티티나 인증 설정을 응답에 노출하지 않는다.
     public static GatewayPaymentResponse from(GatewayPayment payment) {
 
-        return new GatewayPaymentResponse(payment.getPgPaymentId(), payment.getMerchant().getMerchantId(),
-                payment.getMerchantPaymentNo(), payment.getBuyerReference(), payment.getPaymentMethod(),
-                payment.getCardCompany(), payment.getBankCompany(), payment.getAmount(), payment.getRefundedAmount(),
-                payment.getStatus(), payment.getExpiresAt(), payment.getCreatedAt());
+        return GatewayPaymentResponse.builder()
+                .pgPaymentId(payment.getPgPaymentId())
+                .merchantId(payment.getMerchant().getMerchantId())
+                .paymentNo(payment.getMerchantPaymentNo())
+                .buyerReference(payment.getBuyerReference())
+                .paymentMethod(payment.getPaymentMethod())
+                .cardCompany(payment.getCardCompany())
+                .bankCompany(payment.getBankCompany())
+                .amount(payment.getAmount())
+                .refundedAmount(payment.getRefundedAmount())
+                .status(payment.getStatus())
+                .expiresAt(payment.getExpiresAt())
+                .createdAt(payment.getCreatedAt())
+                .build();
     }
 }

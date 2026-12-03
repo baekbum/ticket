@@ -2,6 +2,7 @@ package dev.bum.payment_gateway_service.jpa.merchant;
 
 import jakarta.persistence.*;
 import lombok.AccessLevel;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
@@ -57,14 +58,22 @@ public class Merchant {
     // 비밀값 없이 신규 가맹점을 등록하고 초기에는 사용을 중단한다.
     public static Merchant register(String name, String credentialHash, String notificationContract, String targetKey) {
 
-        Merchant merchant = new Merchant();
-        merchant.merchantName = required(name, 100);
-        merchant.changeCredentialHash(credentialHash);
-        merchant.notificationContract = required(notificationContract, 40);
-        merchant.notificationTargetKey = required(targetKey, 100);
-        merchant.status = MerchantStatus.SUSPENDED;
+        return builder()
+                .name(name)
+                .credentialHash(credentialHash)
+                .notificationContract(notificationContract)
+                .targetKey(targetKey)
+                .build();
+    }
 
-        return merchant;
+    @Builder(access = AccessLevel.PRIVATE)
+    private Merchant(String name, String credentialHash, String notificationContract, String targetKey) {
+
+        this.merchantName = required(name, 100);
+        changeCredentialHash(credentialHash);
+        this.notificationContract = required(notificationContract, 40);
+        this.notificationTargetKey = required(targetKey, 100);
+        this.status = MerchantStatus.SUSPENDED;
     }
 
     // 등록 설정 확인 후 신규 결제 처리를 허용한다.

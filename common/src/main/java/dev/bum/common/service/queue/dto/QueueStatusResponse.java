@@ -1,7 +1,10 @@
 package dev.bum.common.service.queue.dto;
 
+import lombok.Builder;
+
 import java.time.Instant;
 
+@Builder
 public record QueueStatusResponse(
         // 대기열을 적용하는 공연/이벤트 ID
         Long eventId,
