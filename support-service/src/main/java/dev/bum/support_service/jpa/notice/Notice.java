@@ -16,6 +16,7 @@ import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -65,6 +66,10 @@ public class Notice {
     // 일반 공지보다 먼저 노출할 중요 공지 여부.
     @Column(name = "is_pinned", nullable = false)
     private boolean pinned;
+
+    @Column(name = "notify_users", nullable = false)
+    @ColumnDefault("FALSE")
+    private boolean notifyUsers;
 
     // 공지 상세 화면이 조회된 누적 횟수.
     @Column(name = "view_count", nullable = false)
@@ -124,6 +129,12 @@ public class Notice {
 
         this.status = PublicationStatus.PUBLISHED;
         this.publishedAt = LocalDateTime.now();
+    }
+
+    public void changeNotifyUsers(boolean notifyUsers) {
+        if (publishedAt == null) {
+            this.notifyUsers = notifyUsers;
+        }
     }
 
     // 공지사항 처리에서 초안 상태로 구성한다.

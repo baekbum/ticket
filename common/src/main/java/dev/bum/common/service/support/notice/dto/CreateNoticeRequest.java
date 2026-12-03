@@ -4,7 +4,9 @@ import dev.bum.common.service.support.notice.enums.NoticeCategory;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import lombok.Builder;
 
+@Builder
 public record CreateNoticeRequest(
         // 제목.
         @NotBlank(message = "공지 제목을 입력해주세요.")
@@ -23,6 +25,9 @@ public record CreateNoticeRequest(
         boolean pinned,
 
         // 발행 여부.
-        boolean published
+        boolean published,
+
+        // 최초 게시 시 전체 사용자에게 알림을 보낼지 여부.
+        boolean notifyUsers
 ) {
 }

@@ -46,12 +46,13 @@ public class NoticeManagementService {
                 authorId.trim()
         );
         notice.changePinned(request.pinned());
+        notice.changeNotifyUsers(request.notifyUsers());
         if (request.published()) {
             notice.publish();
         }
 
         Notice saved = noticeRepository.save(notice);
-        if (request.published()) {
+        if (request.published() && saved.isNotifyUsers()) {
             enqueuePublishedNotice(saved);
         }
         return NoticeMapper.toResponse(saved);
@@ -95,6 +96,9 @@ public class NoticeManagementService {
         Notice notice = findById(noticeId);
         notice.update(request.title().trim(), request.content().trim(), request.category());
         notice.changePinned(request.pinned());
+        if (request.notifyUsers() != null) {
+            notice.changeNotifyUsers(request.notifyUsers());
+        }
         changeStatus(notice, request.status());
         return NoticeMapper.toResponse(notice);
     }
@@ -128,8 +132,11 @@ public class NoticeManagementService {
         switch (requestedStatus) {
             case DRAFT -> notice.draft();
             case PUBLISHED -> {
+                boolean firstPublication = notice.getPublishedAt() == null;
                 notice.publish();
-                enqueuePublishedNotice(notice);
+                if (firstPublication && notice.isNotifyUsers()) {
+                    enqueuePublishedNotice(notice);
+                }
             }
             case HIDDEN -> notice.hide();
             case ARCHIVED -> notice.archive();

@@ -147,6 +147,7 @@
     byId('notice-category').value = notice.category || 'GENERAL';
     byId('notice-status').value = notice.status || 'DRAFT';
     byId('notice-pinned').checked = Boolean(notice.pinned);
+    byId('notice-notify-users').checked = Boolean(notice.notifyUsers);
     byId('notice-content').value = notice.content ?? '';
     byId('notice-meta-author').textContent = notice.authorId || '-';
     byId('notice-meta-views').textContent = Number(notice.viewCount || 0).toLocaleString();
@@ -167,6 +168,7 @@
     byId('notice-meta').hidden = isCreate;
     setCreationStatusOptions(isCreate);
     setFormDisabled(isView);
+    byId('notice-notify-users').disabled = isView || Boolean(currentNotice?.publishedAt);
   }
 
   window.openNoticeModalForCreate = function () {
@@ -220,6 +222,8 @@
       category: valueOf('notice-category'),
       pinned: Boolean(byId('notice-pinned')?.checked)
     };
+    const notifyUsers = byId('notice-notify-users');
+    if (!notifyUsers.disabled) payload.notifyUsers = notifyUsers.checked;
     if (valueOf('notice-modal-mode') === 'CREATE') payload.published = status === 'PUBLISHED';
     else payload.status = status;
     return payload;

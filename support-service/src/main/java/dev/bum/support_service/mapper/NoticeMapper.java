@@ -18,6 +18,7 @@ public final class NoticeMapper {
                 .status(notice.getStatus())
                 .authorId(notice.getAuthorId())
                 .pinned(notice.isPinned())
+                .notifyUsers(notice.isNotifyUsers())
                 .viewCount(notice.getViewCount())
                 .publishedAt(notice.getPublishedAt())
                 .createdAt(notice.getCreatedAt())

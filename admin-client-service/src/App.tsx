@@ -444,6 +444,8 @@ function Dashboard({ user, onLogout, dark, onToggleTheme }: { user: AdminUser; o
             />
           : menu === 'ticketingExplanations'
           ? <TicketingExplanations
+              key={String(menuContext.status ?? '')}
+              initialStatus={typeof menuContext.status === 'string' ? menuContext.status : ''}
               initialId={typeof menuContext.explanationId === 'number' ? menuContext.explanationId : null}
               initialLogId={typeof menuContext.detectionLogId === 'number' ? menuContext.detectionLogId : null}
               onOpenUser={userId => chooseMenu('user', { userId })}

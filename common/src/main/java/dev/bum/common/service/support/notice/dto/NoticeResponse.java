@@ -29,6 +29,9 @@ public record NoticeResponse(
         // 상단 고정 여부.
         boolean pinned,
 
+        // 최초 게시 알림 사용 여부.
+        boolean notifyUsers,
+
         // 조회 수.
         long viewCount,
 
