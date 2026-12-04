@@ -3,7 +3,6 @@ package dev.bum.ticket_service.jpa.event.event;
 import dev.bum.common.service.ticket.event.event.dto.EventCardResponse;
 import dev.bum.common.service.ticket.event.event.dto.EventCondRequest;
 import dev.bum.common.service.ticket.event.event.dto.InsertEventRequest;
-import dev.bum.common.service.ticket.event.event.dto.UpdateEventRequest;
 import dev.bum.common.service.ticket.event.event.enums.EventGenre;
 import dev.bum.common.service.ticket.event.event.enums.EventSearchField;
 import org.springframework.data.domain.Page;
@@ -43,8 +42,6 @@ public interface EventRepository {
     );
 
     Page<Event> selectByCond(EventCondRequest cond, Pageable pageable);
-
-    Event update(Long id, UpdateEventRequest info);
 
     Event delete(Long id);
 }

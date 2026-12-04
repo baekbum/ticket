@@ -10,6 +10,7 @@ import dev.bum.common.service.ticket.area.enums.AreaStatus;
 import dev.bum.common.service.ticket.event.eventLayout.dto.EventLayoutResponse;
 import dev.bum.common.service.ticket.seat.enums.SeatGrade;
 import dev.bum.ticket_service.exception.area.AreaLayoutAlreadyExistsException;
+import dev.bum.ticket_service.exception.event.EventLayoutLockedException;
 import dev.bum.ticket_service.jpa.area.Area;
 import dev.bum.ticket_service.jpa.area.AreaJpaRepository;
 import dev.bum.ticket_service.jpa.area.AreaRepository;
@@ -20,6 +21,7 @@ import dev.bum.ticket_service.jpa.event.eventLayout.EventLayoutJpaRepository;
 import dev.bum.ticket_service.jpa.seat.SeatJpaRepository;
 import dev.bum.ticket_service.service.area.AreaManagementService;
 import dev.bum.ticket_service.service.area.SvgLayoutSanitizer;
+import dev.bum.ticket_service.service.event.event.EventLayoutGuard;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -44,6 +46,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -71,6 +74,23 @@ class AreaManagementServiceTest {
 
     @Mock
     private SeatJpaRepository seatJpaRepository;
+
+    @Mock
+    private EventLayoutGuard eventLayoutGuard;
+
+    @Test
+    void forceReplacementChecksAllEventsBeforeDeletingAnyLayout() {
+        given(eventRepository.selectByEventGroupCode("IU_2026"))
+                .willReturn(List.of(Event.builder().eventId(1L).build(), Event.builder().eventId(2L).build()));
+        willThrow(new EventLayoutLockedException("판매 시작")).given(eventLayoutGuard).requireEditable(List.of(1L, 2L));
+
+        assertThatThrownBy(() -> areaManagementService.insertSvgByEventGroupCode("IU_2026", svgFile(), true))
+                .isInstanceOf(EventLayoutLockedException.class);
+
+        then(seatJpaRepository).shouldHaveNoInteractions();
+        then(layoutJpaRepository).shouldHaveNoInteractions();
+        then(repository).shouldHaveNoInteractions();
+    }
 
     @Test
     @DisplayName("SVG 파일로 이벤트 그룹 구역 등록")
@@ -230,6 +250,7 @@ class AreaManagementServiceTest {
                 .price(160000)
                 .build();
 
+        given(areaJpaRepository.findEventIdByAreaId(1L)).willReturn(Optional.of(10L));
         given(repository.selectByIdForUpdate(1L)).willReturn(area(1L, "VIP", "vip"));
         given(repository.update(1L, info)).willReturn(area(1L, "VIP-A", "vip-a"));
 
@@ -237,6 +258,7 @@ class AreaManagementServiceTest {
 
         assertThat(response.getAreaName()).isEqualTo("VIP-A");
         assertThat(response.getLayoutKey()).isEqualTo("vip-a");
+        then(eventLayoutGuard).should().requireEditable(List.of(10L));
         then(repository).should().selectByIdForUpdate(1L);
         then(repository).should().update(1L, info);
     }
@@ -244,6 +266,7 @@ class AreaManagementServiceTest {
     @Test
     @DisplayName("구역 삭제")
     void delete() {
+        given(areaJpaRepository.findEventIdByAreaId(1L)).willReturn(Optional.of(10L));
         given(repository.delete(1L)).willReturn(area(1L, "VIP"));
 
         AreaResponse response = areaManagementService.delete(1L);
@@ -259,11 +282,12 @@ class AreaManagementServiceTest {
                 .areaIds(List.of(1L, 2L))
                 .build();
 
-        given(repository.delete(1L)).willReturn(area(1L, "VIP"));
-        given(repository.delete(2L)).willReturn(area(2L, "R"));
+        given(areaJpaRepository.findEventIdByAreaId(1L)).willReturn(Optional.of(10L));
+        given(areaJpaRepository.findEventIdByAreaId(2L)).willReturn(Optional.of(20L));
 
         areaManagementService.deleteBulk(info);
 
+        then(eventLayoutGuard).should().requireEditable(List.of(10L, 20L));
         then(repository).should().delete(1L);
         then(repository).should().delete(2L);
     }

@@ -15,6 +15,9 @@ public interface AreaJpaRepository extends JpaRepository<Area, Long> {
     @Query("select a from Area a where a.areaId = :areaId")
     Optional<Area> findByIdForUpdate(@Param("areaId") Long areaId);
 
+    @Query("select a.event.eventId from Area a where a.areaId = :areaId")
+    Optional<Long> findEventIdByAreaId(@Param("areaId") Long areaId);
+
     boolean existsByEvent_EventId(Long eventId);
 
     Optional<Area> findByEvent_EventIdAndLayoutKey(Long eventId, String layoutKey);

@@ -19,10 +19,13 @@ import dev.bum.common.service.ticket.seat.vo.UpdateSeatAreaConfig;
 import dev.bum.ticket_service.jpa.area.Area;
 import dev.bum.ticket_service.jpa.area.AreaJpaRepository;
 import dev.bum.ticket_service.exception.seat.SeatLayoutAlreadyExistsException;
+import dev.bum.ticket_service.exception.event.EventLayoutLockedException;
 import dev.bum.ticket_service.jpa.event.event.Event;
 import dev.bum.ticket_service.jpa.event.event.EventRepository;
 import dev.bum.ticket_service.jpa.seat.Seat;
+import dev.bum.ticket_service.jpa.seat.SeatJpaRepository;
 import dev.bum.ticket_service.jpa.seat.SeatRepository;
+import dev.bum.ticket_service.service.event.event.EventLayoutGuard;
 import dev.bum.ticket_service.service.seat.SeatCacheService;
 import dev.bum.ticket_service.service.seat.SeatManagementService;
 import org.junit.jupiter.api.DisplayName;
@@ -45,6 +48,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.never;
 
 @ExtendWith(MockitoExtension.class)
@@ -65,11 +69,17 @@ class SeatManagementServiceTest {
     @Mock
     private SeatCacheService seatCacheService;
 
+    @Mock
+    private SeatJpaRepository seatJpaRepository;
+
+    @Mock
+    private EventLayoutGuard eventLayoutGuard;
+
     @Test
     @DisplayName("좌석 등록")
     void insert() {
         InsertSeatRequest info = insertRequest();
-        Area area = Area.builder().areaId(1L).areaName("VIP").build();
+        Area area = Area.builder().areaId(1L).areaName("VIP").event(Event.builder().eventId(1L).build()).build();
 
         given(areaJpaRepository.findById(1L)).willReturn(Optional.of(area));
 
@@ -83,7 +93,7 @@ class SeatManagementServiceTest {
     @DisplayName("기존 좌석이 있으면 좌석 등록 충돌 예외 발생")
     void insert_fail_when_area_seats_exist() {
         InsertSeatRequest info = insertRequest();
-        Area area = Area.builder().areaId(1L).areaName("A구역").build();
+        Area area = Area.builder().areaId(1L).areaName("A구역").event(Event.builder().eventId(1L).build()).build();
 
         given(areaJpaRepository.findById(1L)).willReturn(Optional.of(area));
         given(repository.countByAreaId(1L)).willReturn(10L);
@@ -104,7 +114,7 @@ class SeatManagementServiceTest {
                 .mode(SeatInsertMode.REPLACE)
                 .insertSeatAreaConfigs(insertRequest().getInsertSeatAreaConfigs())
                 .build();
-        Area area = Area.builder().areaId(1L).areaName("A구역").build();
+        Area area = Area.builder().areaId(1L).areaName("A구역").event(Event.builder().eventId(1L).build()).build();
 
         given(areaJpaRepository.findById(1L)).willReturn(Optional.of(area));
 
@@ -112,6 +122,18 @@ class SeatManagementServiceTest {
 
         then(repository).should().deleteByAreaId(1L);
         then(repository).should().insertAppend(info);
+    }
+
+    @Test
+    void bulkDeleteDoesNotDeleteAnySeatsWhenOneEventHasStartedSelling() {
+        DeleteSeatRequest info = DeleteSeatRequest.builder().seatIdList(List.of(1L, 2L)).build();
+        given(seatJpaRepository.findEventIdsBySeatIds(info.getSeatIdList())).willReturn(List.of(10L, 20L));
+        willThrow(new EventLayoutLockedException("판매 시작")).given(eventLayoutGuard).requireEditable(List.of(10L, 20L));
+
+        assertThatThrownBy(() -> seatManagementService.deleteBySeatIdList(info))
+                .isInstanceOf(EventLayoutLockedException.class);
+
+        then(repository).shouldHaveNoInteractions();
     }
 
     @Test

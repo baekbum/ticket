@@ -19,7 +19,6 @@ import dev.bum.ticket_service.exception.event.EventDuplicateException;
 import dev.bum.ticket_service.exception.event.EventNotExistException;
 import dev.bum.common.service.ticket.event.event.dto.EventCondRequest;
 import dev.bum.common.service.ticket.event.event.dto.InsertEventRequest;
-import dev.bum.common.service.ticket.event.event.dto.UpdateEventRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import jakarta.persistence.EntityManager;
@@ -401,15 +400,6 @@ public class EventRepositoryImpl implements EventRepository {
         long totalCount = (total != null) ? total : 0L;
 
         return new PageImpl<>(content, pageable, totalCount);
-    }
-
-    @Override
-    public Event update(Long id, UpdateEventRequest info) {
-
-        Event event = selectByIdForUpdate(id);
-        event.update(info);
-
-        return event;
     }
 
     @Override
