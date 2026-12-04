@@ -187,17 +187,16 @@ class UserCouponRepositoryImplTest {
     @Test
     @DisplayName("유저 쿠폰 상태와 만료일 수정")
     void user_coupon_update() {
-        UserCoupon found = userCouponRepository.selectById(issuedUserCoupon.getUserCouponId());
+        UserCoupon found = userCouponRepository.selectByIdForUpdate(issuedUserCoupon.getUserCouponId());
         found.update(UpdateUserCouponRequest.builder()
                 .status(UserCouponStatus.EXPIRED)
                 .expiresAt(LocalDateTime.of(2026, 2, 1, 0, 0))
                 .build());
 
-        UserCoupon updated = userCouponRepository.update(found);
         entityManager.flush();
         entityManager.clear();
 
-        UserCoupon response = userCouponRepository.selectById(updated.getUserCouponId());
+        UserCoupon response = userCouponRepository.selectById(found.getUserCouponId());
         assertThat(response.getStatus()).isEqualTo(UserCouponStatus.EXPIRED);
         assertThat(response.getExpiresAt()).isEqualTo(LocalDateTime.of(2026, 2, 1, 0, 0));
     }

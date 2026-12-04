@@ -531,11 +531,16 @@ class GatewayCardApprovalIntegrationTest {
     void completedDeliveryStorageFailureRetriesTheSameEvent() throws Exception {
         String id = prepare("test-merchant-a", "PAY-ACK-FAIL", "100", PaymentMethod.CREDIT_CARD);
         approved("test-merchant-a", id);
-        doThrow(new DataIntegrityViolationException("simulated completed delivery persistence failure"))
-                .when(notifications).saveAndFlush(any());
-        dispatcher.retryPending();
+        jdbc.execute("""
+                alter table gateway_card_notification_outbox
+                add constraint ck_test_block_card_delivery check (status <> 'DELIVERED')
+                """);
+        try {
+            dispatcher.retryPending();
+        } finally {
+            jdbc.execute("alter table gateway_card_notification_outbox drop constraint ck_test_block_card_delivery");
+        }
         assertThat(event(id).getStatus()).isEqualTo("PENDING");
-        reset(notifications);
         retryNow(id);
         dispatcher.retryPending();
         assertThat(event(id).getStatus()).isEqualTo("DELIVERED");

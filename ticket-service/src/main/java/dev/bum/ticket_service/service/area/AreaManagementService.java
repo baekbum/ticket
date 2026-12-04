@@ -162,7 +162,7 @@ public class AreaManagementService {
     public AreaResponse update(Long id, UpdateAreaRequest info) {
 
         log.info("[AREA UPDATE] areaId : {}, info : {}", id, info);
-        Area beforeArea = repository.selectById(id);
+        Area beforeArea = repository.selectByIdForUpdate(id);
         AuditDataMapper.setChangedData(beforeArea, info);
         return repository.update(id, info).toResponse();
     }

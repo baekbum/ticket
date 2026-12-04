@@ -222,7 +222,7 @@ class GatewayBankRefundIntegrationTest {
     }
 
     @Test void pgStorageFailureRollsBackOnlyPgAndTheSameBankReceiptRepairsIt() {
-        doThrow(new DataIntegrityViolationException("simulated history failure")).when(histories).saveAndFlush(any());
+        doThrow(new DataIntegrityViolationException("simulated history failure")).when(histories).save(any());
         assertThatThrownBy(() -> call("1", "40", false)).isInstanceOf(DataIntegrityViolationException.class);
         assertThat(payments.findById(paymentId).orElseThrow().getRefundedAmount()).isZero();
         assertThat(refunds.findByPaymentPgPaymentIdAndRefundRequestId(paymentId, "1").orElseThrow().getStatus()).isEqualTo("REQUESTED");

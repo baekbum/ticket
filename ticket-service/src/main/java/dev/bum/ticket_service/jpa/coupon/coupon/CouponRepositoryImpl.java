@@ -13,6 +13,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDate;
@@ -38,6 +40,14 @@ public class CouponRepositoryImpl implements CouponRepository {
     public Coupon selectById(Long couponId) {
 
         return jpaRepository.findById(couponId)
+                .orElseThrow(() -> new IllegalArgumentException("쿠폰 정보가 존재하지 않습니다."));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Coupon selectByIdForUpdate(Long couponId) {
+
+        return jpaRepository.findByCouponId(couponId)
                 .orElseThrow(() -> new IllegalArgumentException("쿠폰 정보가 존재하지 않습니다."));
     }
 
@@ -112,12 +122,6 @@ public class CouponRepositoryImpl implements CouponRepository {
     public boolean existsByCodeExceptId(String code, Long couponId) {
 
         return jpaRepository.existsByCodeAndCouponIdNot(code, couponId);
-    }
-
-    @Override
-    public Coupon update(Coupon coupon) {
-
-        return jpaRepository.saveAndFlush(coupon);
     }
 
     @Override

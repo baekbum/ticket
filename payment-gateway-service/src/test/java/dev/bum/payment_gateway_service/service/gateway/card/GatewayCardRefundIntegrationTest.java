@@ -329,7 +329,7 @@ class GatewayCardRefundIntegrationTest {
     }
 
     @Test void pgHistoryFailureRollsBackPgResultAndRetryRecoversTheFinancialSuccess() {
-        doThrow(new DataIntegrityViolationException("simulated PG history failure")).when(histories).saveAndFlush(any());
+        doThrow(new DataIntegrityViolationException("simulated PG history failure")).when(histories).save(any());
         assertThatThrownBy(() -> call("one", "40", false)).isInstanceOf(DataIntegrityViolationException.class);
         assertThat(payments.findById(paymentId).orElseThrow().getRefundedAmount()).isZero();
         assertThat(receipts.count()).isEqualTo(1);

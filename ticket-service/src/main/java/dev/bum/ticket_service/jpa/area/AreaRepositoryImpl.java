@@ -86,6 +86,13 @@ public class AreaRepositoryImpl implements AreaRepository {
     }
 
     @Override
+    public Area selectByIdForUpdate(Long id) {
+
+        return jpaRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new AreaNotExistException("해당 구역 정보가 존재하지 않습니다."));
+    }
+
+    @Override
     public Page<Area> selectByCond(AreaCondRequest cond, Pageable pageable) {
 
         area = QArea.area;
@@ -122,7 +129,7 @@ public class AreaRepositoryImpl implements AreaRepository {
     @Override
     public Area update(Long id, UpdateAreaRequest info) {
 
-        Area area = selectById(id);
+        Area area = selectByIdForUpdate(id);
         area.update(info);
         return area;
     }

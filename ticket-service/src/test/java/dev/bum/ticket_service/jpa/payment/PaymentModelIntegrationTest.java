@@ -32,6 +32,7 @@ import dev.bum.ticket_service.jpa.seat.*;
 import dev.bum.ticket_service.jpa.ticket.*;
 import dev.bum.ticket_service.service.payment.refund.PaymentRefundProcessService;
 import dev.bum.ticket_service.service.payment.refund.PaymentRefundRollbackRecorder;
+import dev.bum.ticket_service.service.payment.refund.RefundAccountCipher;
 import dev.bum.ticket_service.service.payment.virtualAccount.VirtualAccountPaymentService;
 import dev.bum.ticket_service.service.payment.payment.PaymentCompletionService;
 import dev.bum.ticket_service.service.payment.payment.PaymentExpirationService;
@@ -74,9 +75,9 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.times;
 
-@DataJpaTest
+@DataJpaTest(properties = "app.payment-refund.account-encryption-key=test-refund-encryption-key")
 @ActiveProfiles("test")
-@Import({PaymentRefundProcessService.class, PaymentRefundRollbackRecorder.class,
+@Import({PaymentRefundProcessService.class, PaymentRefundRollbackRecorder.class, RefundAccountCipher.class,
         dev.bum.ticket_service.service.checkout.payment.virtualAccount.VirtualAccountIssuanceCheckoutCommandService.class,
         dev.bum.ticket_service.service.payment.virtualAccount.VirtualAccountCancelOutboxService.class,
         VirtualAccountPaymentService.class,
@@ -300,6 +301,14 @@ class PaymentModelIntegrationTest {
         assertThat(first.getStatus()).isEqualTo(PaymentRefundProcessStatus.LOCAL_SUCCEEDED);
         assertThat(second.getPaymentRefundProcessId()).isNotEqualTo(first.getPaymentRefundProcessId());
         assertThat(second.getRefundAmount()).isEqualTo(2000);
+        assertThat(processes.findFirstByRefundPaymentReservationAndStatusInOrderByPaymentRefundProcessIdDesc(
+                payment.getReservation(), List.of(first.getStatus(), second.getStatus())))
+                .map(PaymentRefundProcess::getPaymentRefundProcessId)
+                .contains(second.getPaymentRefundProcessId());
+        assertThat(processes.findFirstByRefundPaymentReservationAndStatusInOrderByPaymentRefundProcessIdDesc(
+                payment.getReservation(), List.of(first.getStatus())))
+                .map(PaymentRefundProcess::getPaymentRefundProcessId)
+                .contains(first.getPaymentRefundProcessId());
     }
 
     @Test
@@ -368,12 +377,13 @@ class PaymentModelIntegrationTest {
         assertThat(loaded.getHistories().get(1).getFailureReason()).isEqualTo("응답 유실");
         assertThat(
                         processes
-                                .findFirstByReservationAndStatusInOrderByPaymentRefundProcessIdDesc(
+                                .findFirstByRefundPaymentReservationAndStatusInOrderByPaymentRefundProcessIdDesc(
                                         loaded.getReservation(),
                                         List.of(PaymentRefundProcessStatus.GATEWAY_SUCCEEDED)))
                 .map(PaymentRefundProcess::getPaymentRefundProcessId)
                 .contains(id);
-        assertThat(refundHistories.existsByPaymentRefundProcess(loaded, PaymentRefundHistoryType.LOCAL_APPLIED)).isFalse();
+        assertThat(refundHistories.existsByPaymentRefundProcessAndEventType(loaded, PaymentRefundHistoryType.LOCAL_APPLIED))
+                .isFalse();
     }
 
     @Test
@@ -412,7 +422,8 @@ class PaymentModelIntegrationTest {
         PaymentRefundProcess loaded = processes.findById(id).orElseThrow();
         assertThat(loaded.getRefund().getStatus()).isEqualTo(PaymentRefundStatus.COMPLETED);
         assertThat(loaded.getHistories()).hasSize(6);
-        assertThat(refundHistories.existsByPaymentRefundProcess(loaded, PaymentRefundHistoryType.LOCAL_APPLIED)).isTrue();
+        assertThat(refundHistories.existsByPaymentRefundProcessAndEventType(loaded, PaymentRefundHistoryType.LOCAL_APPLIED))
+                .isTrue();
     }
 
     @Test

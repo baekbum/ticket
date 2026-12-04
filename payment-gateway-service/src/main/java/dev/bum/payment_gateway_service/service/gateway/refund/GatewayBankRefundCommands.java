@@ -66,7 +66,7 @@ public class GatewayBankRefundCommands {
             throw new GatewayPaymentConflictException("기존 미완료 환불 신청을 먼저 확인하거나 철회해주세요.");
         }
 
-        refunds.saveAndFlush(GatewayBankRefund.pending(payment, command));
+        refunds.save(GatewayBankRefund.pending(payment, command));
         return null;
     }
 
@@ -96,8 +96,7 @@ public class GatewayBankRefundCommands {
 
         if ("SUCCEEDED".equals(result.outcome())) payment.refundBank(result.amount());
         row.complete(result.outcome(), result.completedAt());
-        histories.saveAndFlush(GatewayPaymentHistory.bankRefund(payment, result, before));
-        refunds.flush();
+        histories.save(GatewayPaymentHistory.bankRefund(payment, result, before));
         return row.result();
     }
 }

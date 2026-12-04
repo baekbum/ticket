@@ -75,7 +75,7 @@ public class CouponService {
     @Transactional(readOnly = true)
     public CouponResponse selectById(Long couponId) {
 
-        return selectCoupon(couponId).toResponse();
+        return couponRepository.selectById(couponId).toResponse();
     }
 
     /**
@@ -105,7 +105,7 @@ public class CouponService {
         log.info("[COUPON][UPDATE] couponId={}, request name={}, code={}, discountType={}, discountValue={}, status={}, validDaysAfterIssue={}",
                 couponId, request.getName(), request.getCode(), request.getDiscountType(), request.getDiscountValue(), request.getStatus(), request.getValidDaysAfterIssue());
 
-        Coupon coupon = selectCoupon(couponId);
+        Coupon coupon = couponRepository.selectByIdForUpdate(couponId);
         AuditDataMapper.setChangedData(coupon, request);
         log.info("[COUPON][UPDATE][BEFORE] couponId={}, name={}, code={}, discountType={}, discountValue={}, maxDiscountAmount={}, minOrderAmount={}, validFrom={}, validUntil={}, validDaysAfterIssue={}, status={}",
                 coupon.getCouponId(), coupon.getName(), coupon.getCode(), coupon.getDiscountType(), coupon.getDiscountValue(),
@@ -124,21 +124,12 @@ public class CouponService {
         validateValidDaysAfterIssue(request.getValidDaysAfterIssue());
 
         coupon.update(request);
-        Coupon updatedCoupon = couponRepository.update(coupon);
-        log.info("[COUPON][UPDATE][SUCCESS] couponId={}, name={}, code={}, discountType={}, discountValue={}, maxDiscountAmount={}, minOrderAmount={}, validFrom={}, validUntil={}, validDaysAfterIssue={}, status={}",
-                updatedCoupon.getCouponId(), updatedCoupon.getName(), updatedCoupon.getCode(), updatedCoupon.getDiscountType(), updatedCoupon.getDiscountValue(),
-                updatedCoupon.getMaxDiscountAmount(), updatedCoupon.getMinOrderAmount(), updatedCoupon.getValidFrom(), updatedCoupon.getValidUntil(),
-                updatedCoupon.getValidDaysAfterIssue(), updatedCoupon.getStatus());
+        log.info("[COUPON][UPDATE][CHANGED] couponId={}, name={}, code={}, discountType={}, discountValue={}, maxDiscountAmount={}, minOrderAmount={}, validFrom={}, validUntil={}, validDaysAfterIssue={}, status={}",
+                coupon.getCouponId(), coupon.getName(), coupon.getCode(), coupon.getDiscountType(), coupon.getDiscountValue(),
+                coupon.getMaxDiscountAmount(), coupon.getMinOrderAmount(), coupon.getValidFrom(), coupon.getValidUntil(),
+                coupon.getValidDaysAfterIssue(), coupon.getStatus());
 
-        return updatedCoupon.toResponse();
-    }
-
-    /**
-     * 쿠폰 ID로 엔티티를 조회하고 없으면 repository 예외를 전달한다.
-     */
-    private Coupon selectCoupon(Long couponId) {
-
-        return couponRepository.selectById(couponId);
+        return coupon.toResponse();
     }
 
     /**

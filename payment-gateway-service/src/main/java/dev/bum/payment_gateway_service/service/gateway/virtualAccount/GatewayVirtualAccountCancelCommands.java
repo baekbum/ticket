@@ -148,7 +148,6 @@ public class GatewayVirtualAccountCancelCommands {
                         .notificationTargetKey(input.notificationTargetKey())
                         .build())));
         event.delivered(map(result));
-        events.saveAndFlush(event);
     }
 
     /**

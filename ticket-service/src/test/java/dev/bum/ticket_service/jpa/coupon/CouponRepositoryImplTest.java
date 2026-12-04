@@ -9,6 +9,7 @@ import dev.bum.ticket_service.jpa.coupon.coupon.Coupon;
 import dev.bum.ticket_service.jpa.coupon.coupon.CouponJpaRepository;
 import dev.bum.ticket_service.jpa.coupon.coupon.CouponRepositoryImpl;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -70,17 +71,17 @@ class CouponRepositoryImplTest {
     @Test
     @DisplayName("쿠폰 수정")
     void coupon_update() {
-        Coupon foundCoupon = couponRepository.selectById(coupon.getCouponId());
+        Coupon foundCoupon = couponRepository.selectByIdForUpdate(coupon.getCouponId());
+        assertThat(entityManager.getLockMode(foundCoupon)).isEqualTo(LockModeType.PESSIMISTIC_WRITE);
         foundCoupon.update(UpdateCouponRequest.builder()
                 .name("Updated Coupon")
                 .discountValue(15000)
                 .build());
 
-        Coupon updated = couponRepository.update(foundCoupon);
         entityManager.flush();
         entityManager.clear();
 
-        Coupon response = couponRepository.selectById(updated.getCouponId());
+        Coupon response = couponRepository.selectById(foundCoupon.getCouponId());
         assertThat(response.getName()).isEqualTo("Updated Coupon");
         assertThat(response.getDiscountValue()).isEqualTo(15000);
     }

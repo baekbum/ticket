@@ -14,6 +14,8 @@ public interface AreaRepository {
 
     Area selectById(Long id);
 
+    Area selectByIdForUpdate(Long id);
+
     Page<Area> selectByCond(AreaCondRequest cond, Pageable pageable);
 
     Area update(Long id, UpdateAreaRequest info);

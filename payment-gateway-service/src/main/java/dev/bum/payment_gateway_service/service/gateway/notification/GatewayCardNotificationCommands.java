@@ -64,7 +64,6 @@ public class GatewayCardNotificationCommands {
         }
 
         event.delivered(cancelled == null ? "ACCEPTED" : "REJECTED");
-        notifications.saveAndFlush(event);
     }
 
     /**

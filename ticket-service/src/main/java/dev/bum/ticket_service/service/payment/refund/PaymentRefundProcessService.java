@@ -116,7 +116,7 @@ public class PaymentRefundProcessService {
     @Transactional(readOnly = true)
     public boolean hasUnfinishedRequest(Payment payment) {
 
-        return paymentRefundProcessJpaRepository.findFirstByReservationAndStatusInOrderByPaymentRefundProcessIdDesc(
+        return paymentRefundProcessJpaRepository.findFirstByRefundPaymentReservationAndStatusInOrderByPaymentRefundProcessIdDesc(
                 payment.getReservation(), List.of(PaymentRefundProcessStatus.REQUESTED,
                         PaymentRefundProcessStatus.GATEWAY_FAILED, PaymentRefundProcessStatus.GATEWAY_SUCCEEDED,
                         PaymentRefundProcessStatus.LOCAL_FAILED, PaymentRefundProcessStatus.WITHDRAW_REQUESTED)).isPresent();
@@ -332,7 +332,7 @@ public class PaymentRefundProcessService {
             Payment payment
     ) {
 
-        if (paymentRefundHistoryJpaRepository.existsByPaymentRefundProcess(process,
+        if (paymentRefundHistoryJpaRepository.existsByPaymentRefundProcessAndEventType(process,
                 PaymentRefundHistoryType.LOCAL_APPLIED)) {
             throw new IllegalStateException("이미 환불 이력이 저장된 환불 처리입니다.");
         }

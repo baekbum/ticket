@@ -148,7 +148,7 @@ public class UserCouponService {
         UserCoupon userCoupon = userCouponRepository.selectByIdForUpdate(userCouponId);
         AuditDataMapper.setChangedData(userCoupon, request);
         userCoupon.update(request);
-        return userCouponRepository.update(userCoupon).toResponse();
+        return userCoupon.toResponse();
     }
 
     /**

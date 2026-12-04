@@ -273,13 +273,15 @@ class PaymentRefundProcessServiceTest {
         given(reservationJpaRepository.findByIdForUpdateNowait(1L)).willReturn(Optional.of(reservation));
         given(paymentRefundProcessJpaRepository.findById(1L)).willReturn(Optional.of(process));
         given(ticketJpaRepository.findAllByTicketIdIn(List.of(1L))).willReturn(List.of(ticket));
-        given(paymentRefundHistoryJpaRepository.existsByPaymentRefundProcess(process, PaymentRefundHistoryType.LOCAL_APPLIED)).willReturn(true);
+        given(paymentRefundHistoryJpaRepository
+                .existsByPaymentRefundProcessAndEventType(process, PaymentRefundHistoryType.LOCAL_APPLIED)).willReturn(true);
 
         assertThatThrownBy(() -> paymentRefundProcessService.completeLocal(1L))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("이미 환불 이력이 저장된 환불 처리입니다.");
 
-        then(paymentRefundHistoryJpaRepository).should().existsByPaymentRefundProcess(process, PaymentRefundHistoryType.LOCAL_APPLIED);
+        then(paymentRefundHistoryJpaRepository).should()
+                .existsByPaymentRefundProcessAndEventType(process, PaymentRefundHistoryType.LOCAL_APPLIED);
         then(paymentRefundHistoryJpaRepository).shouldHaveNoMoreInteractions();
         assertThat(process.getStatus()).isEqualTo(PaymentRefundProcessStatus.LOCAL_FAILED);
     }

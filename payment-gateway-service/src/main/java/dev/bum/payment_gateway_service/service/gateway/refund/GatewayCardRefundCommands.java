@@ -75,7 +75,7 @@ public class GatewayCardRefundCommands {
             throw new GatewayPaymentConflictException("기존 미완료 환불 신청을 먼저 확인하거나 철회해주세요.");
         }
 
-        refunds.saveAndFlush(GatewayCardRefund.pending(payment, command));
+        refunds.save(GatewayCardRefund.pending(payment, command));
 
         return null;
     }
@@ -109,8 +109,7 @@ public class GatewayCardRefundCommands {
         }
 
         row.complete(result.outcome(), result.completedAt());
-        histories.saveAndFlush(GatewayPaymentHistory.cardRefund(payment, result, before));
-        refunds.flush();
+        histories.save(GatewayPaymentHistory.cardRefund(payment, result, before));
 
         return row.result();
     }

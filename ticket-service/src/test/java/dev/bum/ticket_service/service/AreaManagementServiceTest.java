@@ -230,12 +230,14 @@ class AreaManagementServiceTest {
                 .price(160000)
                 .build();
 
+        given(repository.selectByIdForUpdate(1L)).willReturn(area(1L, "VIP", "vip"));
         given(repository.update(1L, info)).willReturn(area(1L, "VIP-A", "vip-a"));
 
         AreaResponse response = areaManagementService.update(1L, info);
 
         assertThat(response.getAreaName()).isEqualTo("VIP-A");
         assertThat(response.getLayoutKey()).isEqualTo("vip-a");
+        then(repository).should().selectByIdForUpdate(1L);
         then(repository).should().update(1L, info);
     }
 

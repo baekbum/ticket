@@ -20,6 +20,7 @@ import dev.bum.ticket_service.jpa.event.event.Event;
 import dev.bum.ticket_service.jpa.event.event.EventJpaRepository;
 import dev.bum.ticket_service.jpa.event.event.EventRepositoryImpl;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -240,6 +241,7 @@ class SeatRepositoryImplTest {
         seatRepository.update(info);
 
         Seat response = seatRepository.selectById(firstSeat.getSeatId());
+        assertThat(entityManager.getLockMode(response)).isEqualTo(LockModeType.PESSIMISTIC_WRITE);
         assertThat(response.getStatus()).isEqualTo(SeatStatus.LOCKED);
         assertThat(response.getPrice()).isEqualTo(160000);
         assertThat(response.getPositionX()).isEqualTo(100D);
