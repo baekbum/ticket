@@ -1,7 +1,10 @@
 package dev.bum.admin_service.monitoring;
 
+import lombok.Builder;
+
 import java.util.Map;
 
+@Builder
 public record FailureMetricDetailResponse(
         // 이름.
         String name,

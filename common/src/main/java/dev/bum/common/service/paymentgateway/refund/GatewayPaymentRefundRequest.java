@@ -3,8 +3,11 @@ package dev.bum.common.service.paymentgateway.refund;
 import dev.bum.common.service.ticket.payment.enums.BankCompany;
 import jakarta.validation.constraints.*;
 
+import lombok.Builder;
+
 import java.math.BigDecimal;
 
+@Builder
 public record GatewayPaymentRefundRequest(
         // 인증된 가맹점과 교차 검증할 서버의 가맹점 코드.
         Long merchantId,
@@ -27,8 +30,14 @@ public record GatewayPaymentRefundRequest(
 
     public GatewayBankRefundRequest bankRequest() {
 
-        return new GatewayBankRefundRequest(merchantId, buyerReference, amount,
-                refundBankCompany, refundAccountNumber, refundAccountHolder);
+        return GatewayBankRefundRequest.builder()
+                .merchantId(merchantId)
+                .buyerReference(buyerReference)
+                .amount(amount)
+                .refundBankCompany(refundBankCompany)
+                .refundAccountNumber(refundAccountNumber)
+                .refundAccountHolder(refundAccountHolder)
+                .build();
     }
 
     public BankRefundCommand toBank(String paymentId, String refundId) {
@@ -42,12 +51,25 @@ public record GatewayPaymentRefundRequest(
             throw new IllegalArgumentException("카드 환불에는 환불 계좌를 전달할 수 없습니다.");
         }
 
-        return new CardRefundCommand(paymentId, refundId, amount);
+        return CardRefundCommand.builder()
+                .pgPaymentId(paymentId)
+                .refundRequestId(refundId)
+                .amount(amount)
+                .build();
     }
 
     @Override
     public String toString() {
 
         return "GatewayPaymentRefundRequest[merchantId=" + merchantId + "]";
+    }
+
+    public static class GatewayPaymentRefundRequestBuilder {
+
+        @Override
+        public String toString() {
+
+            return "GatewayPaymentRefundRequestBuilder[REDACTED]";
+        }
     }
 }

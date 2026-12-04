@@ -39,18 +39,18 @@ record FailureMetricDefinition(
             List<FailureMetricDetailResponse> details
     ) {
 
-        return new FailureMetricResponse(
-                key,
-                name,
-                description,
-                unit,
-                value,
-                threshold.getWarningThreshold(),
-                threshold.getCriticalThreshold(),
-                levelOf(value, threshold),
-                promql(range),
-                details
-        );
+        return FailureMetricResponse.builder()
+                .key(key)
+                .name(name)
+                .description(description)
+                .unit(unit)
+                .value(value)
+                .warningThreshold(threshold.getWarningThreshold())
+                .criticalThreshold(threshold.getCriticalThreshold())
+                .level(levelOf(value, threshold))
+                .promql(promql(range))
+                .details(details)
+                .build();
     }
 
     // 측정값과 임계값을 비교해 장애 심각도를 결정한다.

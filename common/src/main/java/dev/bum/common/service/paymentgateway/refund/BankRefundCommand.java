@@ -2,12 +2,15 @@ package dev.bum.common.service.paymentgateway.refund;
 
 import dev.bum.common.service.ticket.payment.enums.BankCompany;
 import jakarta.validation.constraints.*;
+import lombok.Builder;
+
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 
+@Builder
 public record BankRefundCommand(
         // 금융 원거래 연결 키.
         @NotBlank @Size(max = 44) String pgPaymentId,
@@ -68,5 +71,14 @@ public record BankRefundCommand(
     public String toString() {
 
         return "BankRefundCommand[pgPaymentId=" + pgPaymentId + ", refundRequestId=" + refundRequestId + "]";
+    }
+
+    public static class BankRefundCommandBuilder {
+
+        @Override
+        public String toString() {
+
+            return "BankRefundCommandBuilder[REDACTED]";
+        }
     }
 }

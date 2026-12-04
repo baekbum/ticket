@@ -75,7 +75,12 @@ class GatewayBankMethodChangeIntegrationTest {
     }
 
     AuthenticatedMerchant principal(){return new AuthenticatedMerchant(merchantId);}
-    GatewayBankMethodChangeRequest request(){return new GatewayBankMethodChangeRequest(merchantId,"buyer",new BigDecimal("100"),cardDeadline);}
+    GatewayBankMethodChangeRequest request(){return GatewayBankMethodChangeRequest.builder()
+            .merchantId(merchantId)
+            .buyerReference("buyer")
+            .amount(new BigDecimal("100"))
+            .expiresAt(cardDeadline)
+            .build();}
     BankVirtualAccountIssueRequest bankRequest(){return new BankVirtualAccountIssueRequest(id,BankCompany.KB,new BigDecimal("100"),bankDeadline);}
 
     @Test void unissuedTransactionSwitchesOnceAndRejectsLateIssuance() {
@@ -125,8 +130,18 @@ class GatewayBankMethodChangeIntegrationTest {
     @Test void differentMerchantAmountOrDeadlineCannotReplayTheSameOperation() {
         changes.change(principal(),id,request());
         assertThatThrownBy(()->changes.change(new AuthenticatedMerchant(merchantId+10000),id,request())).isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
-        assertThatThrownBy(()->changes.change(principal(),id,new GatewayBankMethodChangeRequest(merchantId,"buyer",new BigDecimal("101"),cardDeadline))).isInstanceOf(GatewayPaymentConflictException.class);
-        assertThatThrownBy(()->changes.change(principal(),id,new GatewayBankMethodChangeRequest(merchantId,"buyer",new BigDecimal("100"),cardDeadline.plusMinutes(1)))).isInstanceOf(GatewayPaymentConflictException.class);
+        assertThatThrownBy(()->changes.change(principal(),id,GatewayBankMethodChangeRequest.builder()
+                .merchantId(merchantId)
+                .buyerReference("buyer")
+                .amount(new BigDecimal("101"))
+                .expiresAt(cardDeadline)
+                .build())).isInstanceOf(GatewayPaymentConflictException.class);
+        assertThatThrownBy(()->changes.change(principal(),id,GatewayBankMethodChangeRequest.builder()
+                .merchantId(merchantId)
+                .buyerReference("buyer")
+                .amount(new BigDecimal("100"))
+                .expiresAt(cardDeadline.plusMinutes(1))
+                .build())).isInstanceOf(GatewayPaymentConflictException.class);
     }
 
     @Test void issuanceHoldingTheGateWinsAndPreventsSwitch() throws Exception {

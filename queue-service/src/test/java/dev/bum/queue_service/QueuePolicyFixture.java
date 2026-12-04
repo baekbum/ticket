@@ -9,7 +9,15 @@ public final class QueuePolicyFixture {
     private QueuePolicyFixture() {}
     public static EventQueuePolicyEvent event(long id, int capacity) {
         long now = System.currentTimeMillis();
-        return new EventQueuePolicyEvent(id, 1, "ON_SALE", now - 60000, now + 3600000, now + 7200000, capacity);
+        return EventQueuePolicyEvent.builder()
+                .eventId(id)
+                .version(1)
+                .status("ON_SALE")
+                .saleStartAt(now - 60000)
+                .saleEndAt(now + 3600000)
+                .eventDateTime(now + 7200000)
+                .admissionSize(capacity)
+                .build();
     }
     public static void seed(StringRedisTemplate redis, long id, int capacity) {
         EventQueuePolicyEvent e = event(id, capacity);

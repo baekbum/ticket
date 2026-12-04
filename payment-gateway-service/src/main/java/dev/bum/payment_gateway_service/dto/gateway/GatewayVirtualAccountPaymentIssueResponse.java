@@ -6,9 +6,12 @@ import dev.bum.payment_gateway_service.jpa.gateway.GatewayPayment;
 import dev.bum.payment_gateway_service.jpa.gateway.GatewayPaymentStatus;
 import dev.bum.payment_gateway_service.jpa.virtualAccount.VirtualAccountPaymentStatus;
 
+import lombok.Builder;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+@Builder
 public record GatewayVirtualAccountPaymentIssueResponse(
         // PG가 발급한 원거래 식별자.
         String pgPaymentId,
@@ -50,9 +53,18 @@ public record GatewayVirtualAccountPaymentIssueResponse(
             BankVirtualAccountIssueResponse bank
     ) {
 
-        return new GatewayVirtualAccountPaymentIssueResponse(payment.getPgPaymentId(),
-                payment.getMerchant().getMerchantId(), payment.getMerchantPaymentNo(), payment.getBuyerReference(),
-                bank.bankCompany(), bank.bankName(), bank.accountNumber(), payment.getAmount(), payment.getExpiresAt(),
-                payment.getStatus(), bank.status());
+        return GatewayVirtualAccountPaymentIssueResponse.builder()
+                .pgPaymentId(payment.getPgPaymentId())
+                .merchantId(payment.getMerchant().getMerchantId())
+                .paymentNo(payment.getMerchantPaymentNo())
+                .buyerReference(payment.getBuyerReference())
+                .bankCompany(bank.bankCompany())
+                .bankName(bank.bankName())
+                .accountNumber(bank.accountNumber())
+                .amount(payment.getAmount())
+                .expiresAt(payment.getExpiresAt())
+                .pgStatus(payment.getStatus())
+                .bankStatus(bank.status())
+                .build();
     }
 }

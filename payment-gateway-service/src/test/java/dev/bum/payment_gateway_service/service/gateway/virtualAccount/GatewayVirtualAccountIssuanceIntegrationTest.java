@@ -309,8 +309,15 @@ class GatewayVirtualAccountIssuanceIntegrationTest {
     @Test
     void aMismatchedBankResultCannotBeRecordedAsPgSuccess() throws Exception {
         String id = prepare("test-merchant-a", "PAY-BAD-REPLY", PaymentMethod.BANK_TRANSFER);
-        doReturn(Optional.of(new BankVirtualAccountIssueResponse(id, BankCompany.KB, BankCompany.KB.getBankName(),
-                "1111-9999-999999", new BigDecimal("999"), deadline, VirtualAccountPaymentStatus.WAITING_DEPOSIT)))
+        doReturn(Optional.of(BankVirtualAccountIssueResponse.builder()
+                .pgPaymentId(id)
+                .bankCompany(BankCompany.KB)
+                .bankName(BankCompany.KB.getBankName())
+                .accountNumber("1111-9999-999999")
+                .amount(new BigDecimal("999"))
+                .expiresAt(deadline)
+                .status(VirtualAccountPaymentStatus.WAITING_DEPOSIT)
+                .build()))
                 .when(financial).gatewayAccountStatus(id);
         issue("test-merchant-a", id, request()).andExpect(status().isServiceUnavailable());
         assertThat(payments.findById(id).orElseThrow().getStatus()).isEqualTo(GatewayPaymentStatus.READY);
@@ -328,8 +335,12 @@ class GatewayVirtualAccountIssuanceIntegrationTest {
         mvc.perform(post("/api/v1/payments/virtual-account/cancel").header("X-Service-Token", "test-merchant-a")
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(cancel)))
                 .andExpect(status().isForbidden());
-        GatewayVirtualAccountDepositRequest deposit = new GatewayVirtualAccountDepositRequest(
-                issued.get("accountNumber").asText(), "입금자", new BigDecimal("100"), LocalDateTime.now());
+        GatewayVirtualAccountDepositRequest deposit = GatewayVirtualAccountDepositRequest.builder()
+                .accountNumber(issued.get("accountNumber").asText())
+                .depositorName("입금자")
+                .amount(new BigDecimal("100"))
+                .depositedAt(LocalDateTime.now())
+                .build();
         mvc.perform(post("/api/v1/banks/virtual-accounts/deposit").header("X-Payment-Provider-Token", "test-provider")
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(deposit)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.pgPaymentId").value(id));
@@ -359,8 +370,15 @@ class GatewayVirtualAccountIssuanceIntegrationTest {
     }
 
     String prepare(String token, String paymentNo, PaymentMethod method) throws Exception {
-        GatewayPaymentPrepareRequest request = new GatewayPaymentPrepareRequest(null, paymentNo, "buyer", method,
-                new BigDecimal("100"), deadline, method == PaymentMethod.BANK_TRANSFER ? BankCompany.KB : null);
+        GatewayPaymentPrepareRequest request = GatewayPaymentPrepareRequest.builder()
+                .merchantId(null)
+                .paymentNo(paymentNo)
+                .buyerReference("buyer")
+                .paymentMethod(method)
+                .amount(new BigDecimal("100"))
+                .expiresAt(deadline)
+                .bankCompany(method == PaymentMethod.BANK_TRANSFER ? BankCompany.KB : null)
+                .build();
         return json.readTree(mvc.perform(post("/api/v1/payments/gateway/prepare").header("Merchant", "test-merchant-b".equals(token) ? second.getMerchantId() : first.getMerchantId())
                 .header("credentialKey", token)
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(request)))

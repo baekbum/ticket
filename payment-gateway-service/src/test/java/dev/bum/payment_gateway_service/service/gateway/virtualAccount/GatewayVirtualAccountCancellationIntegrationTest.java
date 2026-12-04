@@ -133,8 +133,13 @@ class GatewayVirtualAccountCancellationIntegrationTest {
         assertThat(outboxes.count()).isEqualTo(1);
         cancelDispatcher.retryPending();
         String a = cancel("merchant-a", id, request(id)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        var equivalent = new GatewayVirtualAccountPaymentCancelRequest(first.getMerchantId(), "buyer", new BigDecimal("100.0000"),
-                BankCompany.KB, request(id).accountNumber());
+        var equivalent = GatewayVirtualAccountPaymentCancelRequest.builder()
+                .merchantId(first.getMerchantId())
+                .buyerReference("buyer")
+                .amount(new BigDecimal("100.0000"))
+                .bankCompany(BankCompany.KB)
+                .accountNumber(request(id).accountNumber())
+                .build();
         String b = cancel("merchant-a", id, equivalent).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         assertThat(a).isEqualTo(b);
         assertThat(outboxes.count()).isEqualTo(2);
@@ -168,13 +173,43 @@ class GatewayVirtualAccountCancellationIntegrationTest {
     void spoofedMerchantAndWrongBuyerAmountBankOrAccountAreRejected() throws Exception {
         String id = issue("merchant-a", "BAD-TERMS");
         var r = request(id);
-        cancel("merchant-a", id, new GatewayVirtualAccountPaymentCancelRequest(second.getMerchantId(), "buyer", r.amount(), r.bankCompany(), r.accountNumber()))
+        cancel("merchant-a", id, GatewayVirtualAccountPaymentCancelRequest.builder()
+                .merchantId(second.getMerchantId())
+                .buyerReference("buyer")
+                .amount(r.amount())
+                .bankCompany(r.bankCompany())
+                .accountNumber(r.accountNumber())
+                .build())
                 .andExpect(status().isForbidden());
         for (var bad : List.of(
-                new GatewayVirtualAccountPaymentCancelRequest(null, "other", r.amount(), r.bankCompany(), r.accountNumber()),
-                new GatewayVirtualAccountPaymentCancelRequest(null, "buyer", new BigDecimal("101"), r.bankCompany(), r.accountNumber()),
-                new GatewayVirtualAccountPaymentCancelRequest(null, "buyer", r.amount(), BankCompany.SHINHAN, r.accountNumber()),
-                new GatewayVirtualAccountPaymentCancelRequest(null, "buyer", r.amount(), r.bankCompany(), "wrong-account"))) {
+                GatewayVirtualAccountPaymentCancelRequest.builder()
+                        .merchantId(null)
+                        .buyerReference("other")
+                        .amount(r.amount())
+                        .bankCompany(r.bankCompany())
+                        .accountNumber(r.accountNumber())
+                        .build(),
+                GatewayVirtualAccountPaymentCancelRequest.builder()
+                        .merchantId(null)
+                        .buyerReference("buyer")
+                        .amount(new BigDecimal("101"))
+                        .bankCompany(r.bankCompany())
+                        .accountNumber(r.accountNumber())
+                        .build(),
+                GatewayVirtualAccountPaymentCancelRequest.builder()
+                        .merchantId(null)
+                        .buyerReference("buyer")
+                        .amount(r.amount())
+                        .bankCompany(BankCompany.SHINHAN)
+                        .accountNumber(r.accountNumber())
+                        .build(),
+                GatewayVirtualAccountPaymentCancelRequest.builder()
+                        .merchantId(null)
+                        .buyerReference("buyer")
+                        .amount(r.amount())
+                        .bankCompany(r.bankCompany())
+                        .accountNumber("wrong-account")
+                        .build())) {
             cancel("merchant-a", id, bad).andExpect(status().isConflict());
         }
         assertThat(outboxes.count()).isZero();
@@ -184,7 +219,13 @@ class GatewayVirtualAccountCancellationIntegrationTest {
     void changedTermsAfterAcceptanceAndCompletionAreStillRejected() throws Exception {
         String id = issue("merchant-a", "CHANGED");
         cancel("merchant-a", id, request(id)).andExpect(status().isAccepted());
-        var bad = new GatewayVirtualAccountPaymentCancelRequest(null, "buyer", new BigDecimal("101"), BankCompany.KB, request(id).accountNumber());
+        var bad = GatewayVirtualAccountPaymentCancelRequest.builder()
+                .merchantId(null)
+                .buyerReference("buyer")
+                .amount(new BigDecimal("101"))
+                .bankCompany(BankCompany.KB)
+                .accountNumber(request(id).accountNumber())
+                .build();
         cancel("merchant-a", id, bad).andExpect(status().isConflict());
         cancelDispatcher.retryPending();
         cancel("merchant-a", id, bad).andExpect(status().isConflict());
@@ -243,7 +284,13 @@ class GatewayVirtualAccountCancellationIntegrationTest {
     @Test
     void unissuedAccountProducesADurableBankRejectionRatherThanEndlessRetry() throws Exception {
         String id = prepare("merchant-a", "NOT-ISSUED", PaymentMethod.BANK_TRANSFER);
-        var request = new GatewayVirtualAccountPaymentCancelRequest(null, "buyer", new BigDecimal("100"), BankCompany.KB, "not-issued");
+        var request = GatewayVirtualAccountPaymentCancelRequest.builder()
+                .merchantId(null)
+                .buyerReference("buyer")
+                .amount(new BigDecimal("100"))
+                .bankCompany(BankCompany.KB)
+                .accountNumber("not-issued")
+                .build();
         cancel("merchant-a", id, request).andExpect(status().isAccepted());
         cancelDispatcher.retryPending();
         assertThat(event(id, BankTransferOutbox.Flow.BANK_CANCEL_REQUEST).getStatus()).isEqualTo("DELIVERED");
@@ -355,7 +402,13 @@ class GatewayVirtualAccountCancellationIntegrationTest {
         String id = issue("merchant-a", "WRONG-BANK");
         cancel("merchant-a", id, request(id)).andExpect(status().isAccepted());
         doAnswer(i -> { var r=(BankVirtualAccountCancellationResult)i.callRealMethod();
-            return new BankVirtualAccountCancellationResult("other:CANCEL:INITIAL",r.request(),r.outcome(),r.reason(),r.account());
+            return BankVirtualAccountCancellationResult.builder()
+                    .eventId("other:CANCEL:INITIAL")
+                    .request(r.request())
+                    .outcome(r.outcome())
+                    .reason(r.reason())
+                    .account(r.account())
+                    .build();
         }).when(financial).requestGatewayCancellation(any());
         cancelDispatcher.retryPending();
         assertThat(event(id,BankTransferOutbox.Flow.BANK_CANCEL_REQUEST).getStatus()).isEqualTo("PENDING");
@@ -370,8 +423,12 @@ class GatewayVirtualAccountCancellationIntegrationTest {
         assertThat(firstResult.outcome()).isEqualTo("REJECTED");
         bankDeposits.rejectDeposit(id);
         assertThat(bankCancellation.cancelCommand(bankRequest(id))).isEqualTo(firstResult);
-        assertThatThrownBy(() -> bankCancellation.cancelCommand(new BankVirtualAccountCancelRequest(id,BankCompany.KB,
-                request(id).accountNumber(),new BigDecimal("101")))).isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(() -> bankCancellation.cancelCommand(BankVirtualAccountCancelRequest.builder()
+                .pgPaymentId(id)
+                .bankCompany(BankCompany.KB)
+                .accountNumber(request(id).accountNumber())
+                .amount(new BigDecimal("101"))
+                .build())).isInstanceOf(RuntimeException.class);
     }
 
     @Test
@@ -483,16 +540,31 @@ class GatewayVirtualAccountCancellationIntegrationTest {
     String statusPath(String id) { return "/api/v1/payments/virtual-account/gateway/"+id+"/cancellation"; }
 
     GatewayVirtualAccountPaymentCancelRequest request(String id) {
-        return new GatewayVirtualAccountPaymentCancelRequest(null, "buyer", new BigDecimal("100"), BankCompany.KB,
-                accounts.findByPgPaymentId(id).orElseThrow().getAccountNumber());
+        return GatewayVirtualAccountPaymentCancelRequest.builder()
+                .merchantId(null)
+                .buyerReference("buyer")
+                .amount(new BigDecimal("100"))
+                .bankCompany(BankCompany.KB)
+                .accountNumber(accounts.findByPgPaymentId(id).orElseThrow().getAccountNumber())
+                .build();
     }
 
     BankVirtualAccountCancelRequest bankRequest(String id) {
-        return new BankVirtualAccountCancelRequest(id, BankCompany.KB, request(id).accountNumber(), new BigDecimal("100"));
+        return BankVirtualAccountCancelRequest.builder()
+                .pgPaymentId(id)
+                .bankCompany(BankCompany.KB)
+                .accountNumber(request(id).accountNumber())
+                .amount(new BigDecimal("100"))
+                .build();
     }
 
     GatewayVirtualAccountDepositRequest depositRequest(String id) {
-        return new GatewayVirtualAccountDepositRequest(request(id).accountNumber(), "입금자", new BigDecimal("100"), depositedAt);
+        return GatewayVirtualAccountDepositRequest.builder()
+                .accountNumber(request(id).accountNumber())
+                .depositorName("입금자")
+                .amount(new BigDecimal("100"))
+                .depositedAt(depositedAt)
+                .build();
     }
 
     ResultActions deposit(String id) throws Exception {
@@ -525,8 +597,15 @@ class GatewayVirtualAccountCancellationIntegrationTest {
     }
 
     String prepare(String token, String number, PaymentMethod method) throws Exception {
-        var request = new GatewayPaymentPrepareRequest(null, number, "buyer", method, new BigDecimal("100"), deadline,
-                method == PaymentMethod.BANK_TRANSFER ? BankCompany.KB : null);
+        var request = GatewayPaymentPrepareRequest.builder()
+                .merchantId(null)
+                .paymentNo(number)
+                .buyerReference("buyer")
+                .paymentMethod(method)
+                .amount(new BigDecimal("100"))
+                .expiresAt(deadline)
+                .bankCompany(method == PaymentMethod.BANK_TRANSFER ? BankCompany.KB : null)
+                .build();
         return json.readTree(mvc.perform(post("/api/v1/payments/gateway/prepare").header("Merchant", "merchant-b".equals(token) ? second.getMerchantId() : first.getMerchantId())
                 .header("credentialKey", token)
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(request)))

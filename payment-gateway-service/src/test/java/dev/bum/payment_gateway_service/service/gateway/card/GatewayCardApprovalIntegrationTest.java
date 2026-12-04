@@ -158,16 +158,17 @@ class GatewayCardApprovalIntegrationTest {
                 return;
             }
             boolean rejected = mode.get().equals("REJECTED");
-            CardPaymentNotificationResponse result = new CardPaymentNotificationResponse(
-                    mode.get().equals("BAD_VERSION") ? 2 : body.version(),
-                    mode.get().equals("BAD_EVENT") ? "OTHER" : body.eventId(),
-                    mode.get().equals("BAD_MERCHANT") ? -1L : body.merchantId(),
-                    mode.get().equals("BAD_PG") ? "OTHER" : body.pgPaymentId(),
-                    mode.get().equals("MISMATCH") ? "OTHER" : body.merchantPaymentNo(),
-                    mode.get().equals("BAD_TRANSACTION") ? "OTHER" : body.transactionId(),
-                    mode.get().equals("BAD_AMOUNT") ? BigDecimal.ZERO : body.amount(),
-                    mode.get().equals("BAD_OUTCOME") ? null : rejected ? CardPaymentNotificationResponse.Outcome.REJECTED
-                            : CardPaymentNotificationResponse.Outcome.ACCEPTED);
+            CardPaymentNotificationResponse result = CardPaymentNotificationResponse.builder()
+                    .version(mode.get().equals("BAD_VERSION") ? 2 : body.version())
+                    .eventId(mode.get().equals("BAD_EVENT") ? "OTHER" : body.eventId())
+                    .merchantId(mode.get().equals("BAD_MERCHANT") ? -1L : body.merchantId())
+                    .pgPaymentId(mode.get().equals("BAD_PG") ? "OTHER" : body.pgPaymentId())
+                    .merchantPaymentNo(mode.get().equals("MISMATCH") ? "OTHER" : body.merchantPaymentNo())
+                    .transactionId(mode.get().equals("BAD_TRANSACTION") ? "OTHER" : body.transactionId())
+                    .amount(mode.get().equals("BAD_AMOUNT") ? BigDecimal.ZERO : body.amount())
+                    .outcome(mode.get().equals("BAD_OUTCOME") ? null : rejected ? CardPaymentNotificationResponse.Outcome.REJECTED
+                            : CardPaymentNotificationResponse.Outcome.ACCEPTED)
+                    .build();
             byte[] response = json.writeValueAsBytes(result);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             exchange.sendResponseHeaders(200, response.length);
@@ -246,10 +247,24 @@ class GatewayCardApprovalIntegrationTest {
         String id = prepare("test-merchant-a", "PAY-ACCESS", "100", PaymentMethod.CREDIT_CARD);
         approve("test-merchant-b", id, request("100", pan)).andExpect(status().isNotFound());
         approve("invalid", id, request("100", pan)).andExpect(status().isUnauthorized());
-        approve("test-merchant-a", id, new GatewayCardApprovalRequest(second.getMerchantId(), "buyer", CardCompany.SHINHAN,
-                pan, "123", "12", new BigDecimal("100"))).andExpect(status().isForbidden());
-        approve("test-merchant-a", id, new GatewayCardApprovalRequest(null, "other", CardCompany.SHINHAN,
-                pan, "123", "12", new BigDecimal("100"))).andExpect(status().isConflict());
+        approve("test-merchant-a", id, GatewayCardApprovalRequest.builder()
+                .merchantId(second.getMerchantId())
+                .buyerReference("buyer")
+                .cardCompany(CardCompany.SHINHAN)
+                .cardNumber(pan)
+                .cvc("123")
+                .cardPassword("12")
+                .amount(new BigDecimal("100"))
+                .build()).andExpect(status().isForbidden());
+        approve("test-merchant-a", id, GatewayCardApprovalRequest.builder()
+                .merchantId(null)
+                .buyerReference("other")
+                .cardCompany(CardCompany.SHINHAN)
+                .cardNumber(pan)
+                .cvc("123")
+                .cardPassword("12")
+                .amount(new BigDecimal("100"))
+                .build()).andExpect(status().isConflict());
         approve("test-merchant-a", id, request("200", pan)).andExpect(status().isConflict());
         String bank = prepare("test-merchant-a", "PAY-BANK", "100", PaymentMethod.BANK_TRANSFER);
         approve("test-merchant-a", bank, request("100", pan)).andExpect(status().isConflict());
@@ -302,8 +317,24 @@ class GatewayCardApprovalIntegrationTest {
     void invalidCardCredentialsAndCardStateLeavePgReadyAndDoNotConsumeLimit() throws Exception {
         String id = prepare("test-merchant-a", "PAY-DECLINED", "100", PaymentMethod.CREDIT_CARD);
         for (GatewayCardApprovalRequest request : List.of(
-                new GatewayCardApprovalRequest(null, "buyer", CardCompany.SHINHAN, pan, "wrong", "12", new BigDecimal("100")),
-                new GatewayCardApprovalRequest(null, "buyer", CardCompany.SHINHAN, pan, "123", "wrong", new BigDecimal("100")),
+                GatewayCardApprovalRequest.builder()
+                        .merchantId(null)
+                        .buyerReference("buyer")
+                        .cardCompany(CardCompany.SHINHAN)
+                        .cardNumber(pan)
+                        .cvc("wrong")
+                        .cardPassword("12")
+                        .amount(new BigDecimal("100"))
+                        .build(),
+                GatewayCardApprovalRequest.builder()
+                        .merchantId(null)
+                        .buyerReference("buyer")
+                        .cardCompany(CardCompany.SHINHAN)
+                        .cardNumber(pan)
+                        .cvc("123")
+                        .cardPassword("wrong")
+                        .amount(new BigDecimal("100"))
+                        .build(),
                 request("100", "0000000000000000"))) {
             approve("test-merchant-a", id, request).andExpect(status().isBadRequest());
         }
@@ -629,9 +660,17 @@ class GatewayCardApprovalIntegrationTest {
     @Test
     void malformedFinancialResultsDoNotBecomePgSuccess() throws Exception {
         String id = prepare("test-merchant-a", "PAY-WRONG-REPLY", "100", PaymentMethod.CREDIT_CARD);
-        doReturn(Optional.of(new FinancialCardApprovalResponse(id, "buyer", CardCompany.SHINHAN,
-                CardCredentials.identity(CardCompany.SHINHAN, pan), "CARD-WRONG", "4111-****-****-1111",
-                new BigDecimal("200"), LocalDateTime.now(), CardPaymentHistoryStatus.APPROVED)))
+        doReturn(Optional.of(FinancialCardApprovalResponse.builder()
+                .pgPaymentId(id)
+                .buyerReference("buyer")
+                .cardCompany(CardCompany.SHINHAN)
+                .cardIdentity(CardCredentials.identity(CardCompany.SHINHAN, pan))
+                .transactionId("CARD-WRONG")
+                .maskedCardNumber("4111-****-****-1111")
+                .amount(new BigDecimal("200"))
+                .approvedAt(LocalDateTime.now())
+                .status(CardPaymentHistoryStatus.APPROVED)
+                .build()))
                 .when(financial).gatewayCardStatus(id);
         approve("test-merchant-a", id, request("100", pan)).andExpect(status().isServiceUnavailable());
         assertThat(payments.findById(id).orElseThrow().getStatus()).isEqualTo(GatewayPaymentStatus.READY);
@@ -647,8 +686,16 @@ class GatewayCardApprovalIntegrationTest {
         mvc.perform(get("/api/v1/payments/card/gateway/" + id).header("Merchant", second.getMerchantId()).header("credentialKey", "test-merchant-b"))
                 .andExpect(status().isNotFound());
         assertThat(request("100", pan).toString()).doesNotContain(pan, "123", "12");
-        assertThat(new FinancialCardApproveRequest(id, "buyer", CardCompany.SHINHAN, pan, "123", "12",
-                new BigDecimal("100"), deadline).toString()).doesNotContain(pan, "123", "12");
+        assertThat(FinancialCardApproveRequest.builder()
+                .pgPaymentId(id)
+                .buyerReference("buyer")
+                .cardCompany(CardCompany.SHINHAN)
+                .cardNumber(pan)
+                .cvc("123")
+                .cardPassword("12")
+                .amount(new BigDecimal("100"))
+                .expiresAt(deadline)
+                .build().toString()).doesNotContain(pan, "123", "12");
     }
 
     @Test
@@ -733,7 +780,10 @@ class GatewayCardApprovalIntegrationTest {
         return json.readTree(mvc.perform(post("/api/v1/payments/card/gateway/" + id + "/checkout-session")
                 .header("Merchant", first.getMerchantId()).header("credentialKey", "test-merchant-a")
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(
-                        new dev.bum.common.service.paymentgateway.card.GatewayCardSessionRequest("buyer", approve))))
+                        dev.bum.common.service.paymentgateway.card.GatewayCardSessionRequest.builder()
+                                .buyerReference("buyer")
+                                .approvalAllowed(approve)
+                                .build())))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray())
                 .get("paymentSession").asText();
     }
@@ -763,8 +813,15 @@ class GatewayCardApprovalIntegrationTest {
     }
 
     String prepare(String token, String number, String amount, PaymentMethod method) throws Exception {
-        GatewayPaymentPrepareRequest request = new GatewayPaymentPrepareRequest(null, number, "buyer", method,
-                new BigDecimal(amount), deadline, method == PaymentMethod.BANK_TRANSFER ? BankCompany.KB : null);
+        GatewayPaymentPrepareRequest request = GatewayPaymentPrepareRequest.builder()
+                .merchantId(null)
+                .paymentNo(number)
+                .buyerReference("buyer")
+                .paymentMethod(method)
+                .amount(new BigDecimal(amount))
+                .expiresAt(deadline)
+                .bankCompany(method == PaymentMethod.BANK_TRANSFER ? BankCompany.KB : null)
+                .build();
         return json.readTree(mvc.perform(post("/api/v1/payments/gateway/prepare").header("Merchant", "test-merchant-b".equals(token) ? second.getMerchantId() : first.getMerchantId())
                 .header("credentialKey", token)
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(request))).andExpect(status().isOk())
@@ -783,7 +840,15 @@ class GatewayCardApprovalIntegrationTest {
     }
 
     GatewayCardApprovalRequest request(String amount, String number) {
-        return new GatewayCardApprovalRequest(null, "buyer", CardCompany.SHINHAN, number, "123", "12", new BigDecimal(amount));
+        return GatewayCardApprovalRequest.builder()
+                .merchantId(null)
+                .buyerReference("buyer")
+                .cardCompany(CardCompany.SHINHAN)
+                .cardNumber(number)
+                .cvc("123")
+                .cardPassword("12")
+                .amount(new BigDecimal(amount))
+                .build();
     }
 
     Merchant merchant(String credential, String target) {

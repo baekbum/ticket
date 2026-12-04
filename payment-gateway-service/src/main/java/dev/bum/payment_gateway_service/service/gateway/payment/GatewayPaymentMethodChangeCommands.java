@@ -6,6 +6,7 @@ import dev.bum.payment_gateway_service.dto.card.FinancialCardApprovalGateRequest
 import dev.bum.payment_gateway_service.exception.*;
 import dev.bum.payment_gateway_service.jpa.gateway.*;
 import dev.bum.payment_gateway_service.security.merchant.AuthenticatedMerchant;
+import lombok.Builder;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -24,6 +25,7 @@ public class GatewayPaymentMethodChangeCommands {
 
     private final GatewayCardNotificationJpaRepository notifications;
 
+    @Builder
     public record Preparation(FinancialCardApprovalGateRequest source, GatewayCardMethodChangeResponse replay) { }
 
     // HTTP 전에 전환 조건을 커밋해 응답 유실에도 다른 은행·기한으로 재해석하지 않는다.
@@ -38,11 +40,17 @@ public class GatewayPaymentMethodChangeCommands {
         }
 
         if (payment.getPaymentMethod() == PaymentMethod.BANK_TRANSFER && history(id, "COMPLETED") != null) {
-            return new Preparation(null, response(payment, false));
+            return Preparation.builder()
+                    .source(null)
+                    .replay(response(payment, false))
+                    .build();
         }
 
         if (payment.getPaymentMethod() == PaymentMethod.CREDIT_CARD && payment.getStatus() == GatewayPaymentStatus.PAID) {
-            return new Preparation(null, response(payment, true));
+            return Preparation.builder()
+                    .source(null)
+                    .replay(response(payment, true))
+                    .build();
         }
 
         if (payment.getPaymentMethod() != PaymentMethod.CREDIT_CARD || payment.getStatus() != GatewayPaymentStatus.READY
@@ -63,7 +71,15 @@ public class GatewayPaymentMethodChangeCommands {
 
         LocalDateTime sourceExpires = LocalDateTime.parse((String) intent.getDetails().get("sourceExpiresAt"));
 
-        return new Preparation(new FinancialCardApprovalGateRequest(id, payment.getBuyerReference(), payment.getAmount(), sourceExpires), null);
+        return Preparation.builder()
+                .source(FinancialCardApprovalGateRequest.builder()
+                        .pgPaymentId(id)
+                        .buyerReference(payment.getBuyerReference())
+                        .amount(payment.getAmount())
+                        .expiresAt(sourceExpires)
+                        .build())
+                .replay(null)
+                .build();
     }
 
     // 금융 차단이 확인된 뒤 수단·버전·완료 이력을 한 번만 변경한다.
@@ -134,9 +150,18 @@ public class GatewayPaymentMethodChangeCommands {
 
     private GatewayCardMethodChangeResponse response(GatewayPayment payment, boolean approved) {
 
-        return new GatewayCardMethodChangeResponse(approved ? "APPROVED" : "SWITCHED", payment.getPgPaymentId(),
-                payment.getMerchant().getMerchantId(), payment.getMerchantPaymentNo(), payment.getBuyerReference(), payment.getPaymentMethod(),
-                payment.getAmount(), payment.getBankCompany(), payment.getExpiresAt(), payment.getMethodRevision(),
-                approved ? notifications.findByPaymentPgPaymentId(payment.getPgPaymentId()).orElseThrow().toNotification() : null);
+        return GatewayCardMethodChangeResponse.builder()
+                .outcome(approved ? "APPROVED" : "SWITCHED")
+                .pgPaymentId(payment.getPgPaymentId())
+                .merchantId(payment.getMerchant().getMerchantId())
+                .paymentNo(payment.getMerchantPaymentNo())
+                .buyerReference(payment.getBuyerReference())
+                .paymentMethod(payment.getPaymentMethod())
+                .amount(payment.getAmount())
+                .bankCompany(payment.getBankCompany())
+                .expiresAt(payment.getExpiresAt())
+                .methodRevision(payment.getMethodRevision())
+                .approval(approved ? notifications.findByPaymentPgPaymentId(payment.getPgPaymentId()).orElseThrow().toNotification() : null)
+                .build();
     }
 }

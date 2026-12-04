@@ -1,7 +1,10 @@
 package dev.bum.common.service.paymentgateway.notification;
 
+import lombok.Builder;
+
 import java.math.BigDecimal;
 
+@Builder
 public record CardPaymentNotificationResponse(
         // 수신부가 처리한 공통 규격 버전.
         int version,
@@ -39,8 +42,16 @@ public record CardPaymentNotificationResponse(
     // 수신한 동일 이벤트의 식별 정보와 확정 업무 결과를 반환한다.
     public static CardPaymentNotificationResponse of(CardPaymentNotification request, Outcome outcome) {
 
-        return new CardPaymentNotificationResponse(request.version(), request.eventId(), request.merchantId(),
-                request.pgPaymentId(), request.merchantPaymentNo(), request.transactionId(), request.amount(), outcome);
+        return CardPaymentNotificationResponse.builder()
+                .version(request.version())
+                .eventId(request.eventId())
+                .merchantId(request.merchantId())
+                .pgPaymentId(request.pgPaymentId())
+                .merchantPaymentNo(request.merchantPaymentNo())
+                .transactionId(request.transactionId())
+                .amount(request.amount())
+                .outcome(outcome)
+                .build();
     }
 
     // 다른 이벤트의 응답이나 잘못된 금액을 통보 완료로 처리하지 않는다.

@@ -99,7 +99,15 @@ public class EventPolicyOutbox {
     // 처리 결과에 대응하는 안내 메시지를 반환한다.
     public EventQueuePolicyEvent message() {
 
-        return new EventQueuePolicyEvent(eventId, outboxId, status, saleStartAt, saleEndAt, eventDateTime, admissionSize);
+        return EventQueuePolicyEvent.builder()
+                .eventId(eventId)
+                .version(outboxId)
+                .status(status)
+                .saleStartAt(saleStartAt)
+                .saleEndAt(saleEndAt)
+                .eventDateTime(eventDateTime)
+                .admissionSize(admissionSize)
+                .build();
     }
 
     // 공연 처리에서 전달 완료 상태를 반영한다.

@@ -1,10 +1,15 @@
 package dev.bum.common.feign.dto;
 
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import java.util.List;
 
+@Builder
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 @Getter @Setter
 @NoArgsConstructor // 역직렬화를 위해 기본 생성자 필수
 public class CustomPageResponse<T> {
@@ -15,6 +20,8 @@ public class CustomPageResponse<T> {
     // 조회 결과의 페이지 메타데이터.
     private PageMetadata page;
 
+    @Builder
+    @AllArgsConstructor(access = AccessLevel.PRIVATE)
     @Getter @Setter
     @NoArgsConstructor
     public static class PageMetadata {
@@ -41,16 +48,15 @@ public class CustomPageResponse<T> {
             int totalPages
     ) {
 
-        CustomPageResponse<T> response = new CustomPageResponse<>();
-        response.setContent(content);
-
-        PageMetadata meta = new PageMetadata();
-        meta.setSize(size);
-        meta.setNumber(number);
-        meta.setTotalElements(totalElements);
-        meta.setTotalPages(totalPages);
-        response.setPage(meta);
-
-        return response;
+        PageMetadata metadata = PageMetadata.builder()
+                .size(size)
+                .number(number)
+                .totalElements(totalElements)
+                .totalPages(totalPages)
+                .build();
+        return CustomPageResponse.<T>builder()
+                .content(content)
+                .page(metadata)
+                .build();
     }
 }

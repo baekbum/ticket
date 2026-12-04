@@ -53,7 +53,10 @@ class AuthControllerTest {
     void admin_login_success() throws Exception {
         LoginRequest info = new LoginRequest("admin", "admin-password");
         given(authService.adminLoginAndCreateToken(any()))
-                .willReturn(new TokenResponse("admin-access", "admin-refresh"));
+                .willReturn(TokenResponse.builder()
+                        .accessToken("admin-access")
+                        .refreshToken("admin-refresh")
+                        .build());
 
         mockMvc.perform(post("/api/v1/admin/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -96,7 +99,10 @@ class AuthControllerTest {
     @DisplayName("로그인 성공 시 토큰 반환")
     void login_success() throws Exception {
         LoginRequest info = new LoginRequest("user01", "user123!");
-        TokenResponse tokens = new TokenResponse("access-token", "refresh-token");
+        TokenResponse tokens = TokenResponse.builder()
+                .accessToken("access-token")
+                .refreshToken("refresh-token")
+                .build();
 
         given(authService.LoginAndCreateToken(any())).willReturn(tokens);
 
@@ -210,7 +216,10 @@ class AuthControllerTest {
     @DisplayName("토큰 재발급 성공 시 새 토큰 반환")
     void reissue_success() throws Exception {
         String refreshToken = "refresh-token";
-        TokenResponse tokens = new TokenResponse("new-access-token", "new-refresh-token");
+        TokenResponse tokens = TokenResponse.builder()
+                .accessToken("new-access-token")
+                .refreshToken("new-refresh-token")
+                .build();
 
         given(authService.reissueToken(refreshToken)).willReturn(tokens);
 

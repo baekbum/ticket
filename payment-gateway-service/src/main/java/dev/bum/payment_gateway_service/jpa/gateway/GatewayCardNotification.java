@@ -5,6 +5,8 @@ import dev.bum.payment_gateway_service.dto.card.FinancialCardApprovalResponse;
 import dev.bum.payment_gateway_service.dto.gateway.CardNotificationSnapshot;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
@@ -13,6 +15,8 @@ import org.hibernate.annotations.UpdateTimestamp;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+@Builder(access = AccessLevel.PRIVATE)
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 @Entity
 @Table(name = "gateway_card_notification_outbox", uniqueConstraints = {
         @UniqueConstraint(name = "uk_gateway_card_notification_event", columnNames = "event_id"),
@@ -120,21 +124,22 @@ public class GatewayCardNotification {
     // PG 승인 상태와 같은 트랜잭션에서 통보 이벤트를 한 번 생성한다.
     public static GatewayCardNotification pending(GatewayPayment payment, FinancialCardApprovalResponse card) {
 
-        GatewayCardNotification event = new GatewayCardNotification();
-        event.payment = payment;
-        event.eventId = payment.getPgPaymentId() + ":APPROVE:INITIAL";
-        event.merchantId = payment.getMerchant().getMerchantId();
-        event.merchantPaymentNo = payment.getMerchantPaymentNo();
-        event.buyerReference = payment.getBuyerReference();
-        event.notificationContract = payment.getMerchant().getNotificationContract();
-        event.notificationTargetKey = payment.getMerchant().getNotificationTargetKey();
-        event.transactionId = card.transactionId();
-        event.cardCompany = card.cardCompany();
-        event.maskedCardNumber = card.maskedCardNumber();
-        event.amount = payment.getAmount();
-        event.approvedAt = card.approvedAt();
-        event.status = "PENDING";
-        event.nextAttemptAt = LocalDateTime.now();
+        GatewayCardNotification event = GatewayCardNotification.builder()
+                .payment(payment)
+                .eventId(payment.getPgPaymentId() + ":APPROVE:INITIAL")
+                .merchantId(payment.getMerchant().getMerchantId())
+                .merchantPaymentNo(payment.getMerchantPaymentNo())
+                .buyerReference(payment.getBuyerReference())
+                .notificationContract(payment.getMerchant().getNotificationContract())
+                .notificationTargetKey(payment.getMerchant().getNotificationTargetKey())
+                .transactionId(card.transactionId())
+                .cardCompany(card.cardCompany())
+                .maskedCardNumber(card.maskedCardNumber())
+                .amount(payment.getAmount())
+                .approvedAt(card.approvedAt())
+                .status("PENDING")
+                .nextAttemptAt(LocalDateTime.now())
+                .build();
 
         return event;
     }
@@ -142,9 +147,22 @@ public class GatewayCardNotification {
     // 동기 승인 복구에도 Outbox와 같은 최초 승인 사실을 사용한다.
     public dev.bum.common.service.paymentgateway.notification.CardPaymentNotification toNotification() {
 
-        return new CardNotificationSnapshot(notificationId, eventId, payment.getPgPaymentId(), merchantId,
-                merchantPaymentNo, buyerReference, notificationContract, notificationTargetKey, transactionId,
-                cardCompany, maskedCardNumber, amount, approvedAt, attempt).toNotification();
+        return CardNotificationSnapshot.builder()
+                .notificationId(notificationId)
+                .eventId(eventId)
+                .pgPaymentId(payment.getPgPaymentId())
+                .merchantId(merchantId)
+                .paymentNo(merchantPaymentNo)
+                .buyerReference(buyerReference)
+                .notificationContract(notificationContract)
+                .targetKey(notificationTargetKey)
+                .transactionId(transactionId)
+                .cardCompany(cardCompany)
+                .maskedCardNumber(maskedCardNumber)
+                .amount(amount)
+                .approvedAt(approvedAt)
+                .attempt(attempt)
+                .build().toNotification();
     }
 
     // 짧은 DB 잠금 안에서만 임대를 잡고 HTTP 전에 커밋한다.
@@ -159,9 +177,22 @@ public class GatewayCardNotification {
         attempt++;
         leaseUntil = now.plusSeconds(60);
 
-        return new CardNotificationSnapshot(notificationId, eventId, payment.getPgPaymentId(), merchantId,
-                merchantPaymentNo, buyerReference, notificationContract, notificationTargetKey,
-                transactionId, cardCompany, maskedCardNumber, amount, approvedAt, attempt);
+        return CardNotificationSnapshot.builder()
+                .notificationId(notificationId)
+                .eventId(eventId)
+                .pgPaymentId(payment.getPgPaymentId())
+                .merchantId(merchantId)
+                .paymentNo(merchantPaymentNo)
+                .buyerReference(buyerReference)
+                .notificationContract(notificationContract)
+                .targetKey(notificationTargetKey)
+                .transactionId(transactionId)
+                .cardCompany(cardCompany)
+                .maskedCardNumber(maskedCardNumber)
+                .amount(amount)
+                .approvedAt(approvedAt)
+                .attempt(attempt)
+                .build();
     }
 
     // 현재 전달 시도만 결과를 반영할 수 있다.

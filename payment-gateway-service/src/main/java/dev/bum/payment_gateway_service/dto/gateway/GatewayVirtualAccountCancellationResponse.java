@@ -3,8 +3,11 @@ package dev.bum.payment_gateway_service.dto.gateway;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import dev.bum.payment_gateway_service.jpa.gateway.GatewayPaymentStatus;
 
+import lombok.Builder;
+
 import java.time.LocalDateTime;
 
+@Builder
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record GatewayVirtualAccountCancellationResponse(
         // PG 원거래.

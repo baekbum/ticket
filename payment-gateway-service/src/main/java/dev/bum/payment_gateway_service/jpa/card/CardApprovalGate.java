@@ -10,6 +10,8 @@ import org.hibernate.annotations.UpdateTimestamp;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+@Builder(access = AccessLevel.PRIVATE)
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 @Entity
 @Table(name = "card_approval_gates")
 @Getter
@@ -46,11 +48,12 @@ public class CardApprovalGate {
     public static CardApprovalGate open(FinancialCardApprovalGateRequest request) {
 
         request.validate();
-        CardApprovalGate gate = new CardApprovalGate();
-        gate.pgPaymentId = request.pgPaymentId();
-        gate.buyerReference = request.buyerReference();
-        gate.amount = request.amount();
-        gate.expiresAt = request.expiresAt();
+        CardApprovalGate gate = CardApprovalGate.builder()
+                .pgPaymentId(request.pgPaymentId())
+                .buyerReference(request.buyerReference())
+                .amount(request.amount())
+                .expiresAt(request.expiresAt())
+                .build();
 
         return gate;
     }

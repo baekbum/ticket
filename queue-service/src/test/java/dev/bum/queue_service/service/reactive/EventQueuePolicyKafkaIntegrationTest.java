@@ -48,11 +48,25 @@ class EventQueuePolicyKafkaIntegrationTest {
             await().atMost(Duration.ofSeconds(20)).untilAsserted(() ->
                     assertThat(redis.opsForHash().get(key, "admissionSize")).isEqualTo("7"));
             policies.validate(id, false).block(Duration.ofSeconds(5));
-            send(new EventQueuePolicyEvent(id, 2, "CANCELLED", open.saleStartAt(), open.saleEndAt(),
-                    open.eventDateTime(), 7));
+            send(EventQueuePolicyEvent.builder()
+                    .eventId(id)
+                    .version(2)
+                    .status("CANCELLED")
+                    .saleStartAt(open.saleStartAt())
+                    .saleEndAt(open.saleEndAt())
+                    .eventDateTime(open.eventDateTime())
+                    .admissionSize(7)
+                    .build());
             send(open);
-            send(new EventQueuePolicyEvent(id, 3, "CANCELLED", open.saleStartAt(), open.saleEndAt(),
-                    open.eventDateTime(), 7));
+            send(EventQueuePolicyEvent.builder()
+                    .eventId(id)
+                    .version(3)
+                    .status("CANCELLED")
+                    .saleStartAt(open.saleStartAt())
+                    .saleEndAt(open.saleEndAt())
+                    .eventDateTime(open.eventDateTime())
+                    .admissionSize(7)
+                    .build());
             await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
                 assertThat(redis.opsForHash().get(key, "version")).isEqualTo("3");
                 assertThat(redis.opsForHash().get(key, "status")).isEqualTo("CANCELLED");

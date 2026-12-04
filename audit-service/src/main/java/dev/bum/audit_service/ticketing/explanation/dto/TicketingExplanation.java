@@ -75,6 +75,7 @@ public final class TicketingExplanation {
     ) {
     }
 
+    @Builder
     public record History(
             Action action,
             int round,
@@ -87,10 +88,17 @@ public final class TicketingExplanation {
 
         public PublicHistory toPublicHistory() {
 
-            return new PublicHistory(action, round, note, detectedAt, createdAt);
+            return PublicHistory.builder()
+                    .action(action)
+                    .round(round)
+                    .note(note)
+                    .detectedAt(detectedAt)
+                    .createdAt(createdAt)
+                    .build();
         }
     }
 
+    @Builder
     public record PublicHistory(
             Action action,
             int round,
@@ -106,6 +114,7 @@ public final class TicketingExplanation {
     public record AttachmentFile(String name, String contentType, byte[] content) {
     }
 
+    @Builder
     public record ReservationCandidate(
             long reservationId,
             String orderId,
@@ -123,6 +132,7 @@ public final class TicketingExplanation {
     public record CancellationTarget(long reservationId, String selectedBy, Instant selectedAt) {
     }
 
+    @Builder
     public record Submission(
             long id,
             int round,
@@ -132,6 +142,7 @@ public final class TicketingExplanation {
     ) {
     }
 
+    @Builder
     public record Detail(
             Case explanation,
             List<History> history,

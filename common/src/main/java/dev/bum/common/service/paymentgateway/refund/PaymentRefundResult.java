@@ -1,8 +1,11 @@
 package dev.bum.common.service.paymentgateway.refund;
 
+import lombok.Builder;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+@Builder
 public record PaymentRefundResult(
         // 저장된 PG 원거래 식별자.
         String pgPaymentId,
@@ -25,13 +28,26 @@ public record PaymentRefundResult(
 
     public static PaymentRefundResult from(BankRefundResult result) {
 
-        return new PaymentRefundResult(result.pgPaymentId(), result.refundRequestId(), result.amount(),
-                result.outcome(), result.completedAt(), result.requestHash());
+        return PaymentRefundResult.builder()
+                .pgPaymentId(result.pgPaymentId())
+                .refundRequestId(result.refundRequestId())
+                .amount(result.amount())
+                .outcome(result.outcome())
+                .completedAt(result.completedAt())
+                .requestHash(result.requestHash())
+                .build();
     }
 
     public boolean matches(BankRefundCommand request) {
 
-        return new BankRefundResult(pgPaymentId, refundRequestId, amount, outcome, completedAt, requestHash).matches(request);
+        return BankRefundResult.builder()
+                .pgPaymentId(pgPaymentId)
+                .refundRequestId(refundRequestId)
+                .amount(amount)
+                .outcome(outcome)
+                .completedAt(completedAt)
+                .requestHash(requestHash)
+                .build().matches(request);
     }
 
     public boolean matches(CardRefundCommand request) {

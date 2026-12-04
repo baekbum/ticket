@@ -1,7 +1,10 @@
 package dev.bum.payment_gateway_service.dto.gateway;
 
+import lombok.Builder;
+
 import java.net.URI;
 
+@Builder
 public record MerchantNotificationTarget(
         // 등록 설정에서 확인한 전체 수신 API URL.
         URI url,
@@ -15,5 +18,14 @@ public record MerchantNotificationTarget(
     public String toString() {
 
         return "MerchantNotificationTarget[REDACTED]";
+    }
+
+    public static class MerchantNotificationTargetBuilder {
+
+        @Override
+        public String toString() {
+
+            return "MerchantNotificationTargetBuilder[REDACTED]";
+        }
     }
 }

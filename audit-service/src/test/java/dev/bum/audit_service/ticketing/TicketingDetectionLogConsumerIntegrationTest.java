@@ -302,9 +302,27 @@ class TicketingDetectionLogConsumerIntegrationTest {
         insertLog(301L, buyer, TicketingDetectionType.CAPTCHA_ATTEMPT_LIMIT_REACHED, to);
 
         CustomPageResponse<TicketingDetectionLogListResponse> first = persistenceService.selectByCond(
-                new TicketingDetectionLogCondRequest(301L, " " + buyer + " ", null, type, from, to, 0, 2));
+                TicketingDetectionLogCondRequest.builder()
+                        .eventId(301L)
+                        .userId(" " + buyer + " ")
+                        .sessionKeyHash(null)
+                        .detectionType(type)
+                        .occurredFrom(from)
+                        .occurredTo(to)
+                        .page(0)
+                        .size(2)
+                        .build());
         CustomPageResponse<TicketingDetectionLogListResponse> second = persistenceService.selectByCond(
-                new TicketingDetectionLogCondRequest(301L, buyer, null, type, from, to, 1, 2));
+                TicketingDetectionLogCondRequest.builder()
+                        .eventId(301L)
+                        .userId(buyer)
+                        .sessionKeyHash(null)
+                        .detectionType(type)
+                        .occurredFrom(from)
+                        .occurredTo(to)
+                        .page(1)
+                        .size(2)
+                        .build());
 
         assertThat(first.getContent()).extracting(TicketingDetectionLogListResponse::id)
                 .containsExactly(secondAtUpperBound, firstAtUpperBound);
@@ -314,10 +332,28 @@ class TicketingDetectionLogConsumerIntegrationTest {
         assertThat(second.getPage().getNumber()).isEqualTo(1);
         String sessionKeyHash = persistenceService.selectById(secondAtUpperBound).sessionKeyHash();
         CustomPageResponse<TicketingDetectionLogListResponse> session = persistenceService.selectByCond(
-                new TicketingDetectionLogCondRequest(301L, buyer, sessionKeyHash, type, from, to, 0, 20));
+                TicketingDetectionLogCondRequest.builder()
+                        .eventId(301L)
+                        .userId(buyer)
+                        .sessionKeyHash(sessionKeyHash)
+                        .detectionType(type)
+                        .occurredFrom(from)
+                        .occurredTo(to)
+                        .page(0)
+                        .size(20)
+                        .build());
         assertThat(session.getContent()).extracting(TicketingDetectionLogListResponse::id).containsExactly(secondAtUpperBound);
         assertThatThrownBy(() -> persistenceService.selectByCond(
-                new TicketingDetectionLogCondRequest(301L, buyer, null, type, to, from, 0, 2)))
+                TicketingDetectionLogCondRequest.builder()
+                        .eventId(301L)
+                        .userId(buyer)
+                        .sessionKeyHash(null)
+                        .detectionType(type)
+                        .occurredFrom(to)
+                        .occurredTo(from)
+                        .page(0)
+                        .size(2)
+                        .build()))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
     }

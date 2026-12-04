@@ -5,9 +5,12 @@ import dev.bum.common.service.ticket.payment.enums.PaymentMethod;
 import dev.bum.common.service.ticket.payment.enums.PaymentStatus;
 import jakarta.validation.constraints.*;
 
+import lombok.Builder;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+@Builder
 public record CardPaymentNotification(
         // PG와 모든 가맹점이 공유하는 통보 규격 버전.
         @Min(1) @Max(1) int version,

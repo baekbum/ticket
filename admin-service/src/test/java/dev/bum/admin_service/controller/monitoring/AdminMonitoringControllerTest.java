@@ -49,18 +49,18 @@ class AdminMonitoringControllerTest {
         FailureMetricSummaryResponse response = new FailureMetricSummaryResponse(
                 OffsetDateTime.parse("2026-08-09T10:00:00+09:00"),
                 "10m",
-                List.of(new FailureMetricResponse(
-                        "http_5xx_rate",
-                        "HTTP 5xx 비율",
-                        "전체 HTTP 요청 중 5xx 응답 비율",
-                        "%",
-                        2.5,
-                        1.0,
-                        5.0,
-                        FailureMetricLevel.WARNING,
-                        "promql",
-                        List.of()
-                ))
+                List.of(FailureMetricResponse.builder()
+                        .key("http_5xx_rate")
+                        .name("HTTP 5xx 비율")
+                        .description("전체 HTTP 요청 중 5xx 응답 비율")
+                        .unit("%")
+                        .value(2.5)
+                        .warningThreshold(1.0)
+                        .criticalThreshold(5.0)
+                        .level(FailureMetricLevel.WARNING)
+                        .promql("promql")
+                        .details(List.of())
+                        .build())
         );
         given(failureMetricService.failureMetrics("10m")).willReturn(response);
 

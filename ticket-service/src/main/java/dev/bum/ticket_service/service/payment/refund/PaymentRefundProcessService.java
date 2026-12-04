@@ -34,6 +34,7 @@ import dev.bum.ticket_service.service.ticket.TicketPurchaseCountService;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 
+import lombok.Builder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -148,10 +149,14 @@ public class PaymentRefundProcessService {
     public GatewayCheckTarget gatewayCheckTarget(Long processId) {
         PaymentRefundProcess process = findProcess(processId);
         requireReconciliationStatus(process.getStatus());
-        return new GatewayCheckTarget(process.getPayment().getPgPaymentId(),
-                process.getStatus() == PaymentRefundProcessStatus.LOCAL_SUCCEEDED, process.getRefundAmount() == 0);
+        return GatewayCheckTarget.builder()
+                .pgPaymentId(process.getPayment().getPgPaymentId())
+                .alreadyApplied(process.getStatus() == PaymentRefundProcessStatus.LOCAL_SUCCEEDED)
+                .zeroRefund(process.getRefundAmount() == 0)
+                .build();
     }
 
+    @Builder
     public record GatewayCheckTarget(String pgPaymentId, boolean alreadyApplied, boolean zeroRefund) {}
 
     @AuditLog(action = "PAYMENT_REFUND_PROCESS_GATEWAY_RECONCILE", targetType = "PAYMENT_REFUND_PROCESS")

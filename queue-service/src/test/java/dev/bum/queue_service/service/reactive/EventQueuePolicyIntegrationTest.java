@@ -37,7 +37,15 @@ class EventQueuePolicyIntegrationTest {
     private String key() { return "queue:event:" + event + ":policy"; }
     private EventQueuePolicyEvent snapshot(long version, String state, long end, int capacity) {
         long now = System.currentTimeMillis();
-        return new EventQueuePolicyEvent(event, version, state, now - 60000, end, now + 7200000, capacity);
+        return EventQueuePolicyEvent.builder()
+                .eventId(event)
+                .version(version)
+                .status(state)
+                .saleStartAt(now - 60000)
+                .saleEndAt(end)
+                .eventDateTime(now + 7200000)
+                .admissionSize(capacity)
+                .build();
     }
     @Test void missing_policy_does_not_register_a_waiter() {
         StepVerifier.create(queue.enter(event, user, false)).expectError(EventPolicyException.class).verify();

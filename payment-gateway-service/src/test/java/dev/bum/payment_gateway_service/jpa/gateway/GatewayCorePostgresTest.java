@@ -84,7 +84,11 @@ class GatewayCorePostgresTest {
         DummyCardPaymentHistory approval = approvals.saveAndFlush(approval(payment.getPgPaymentId(), ledger, payment.getPgPaymentId()));
         payment.approveCard(CardCompany.SHINHAN, approval.getApprovedAt());
         dev.bum.common.service.paymentgateway.refund.CardRefundCommand command =
-                new dev.bum.common.service.paymentgateway.refund.CardRefundCommand(payment.getPgPaymentId(), "verify-one", new BigDecimal("40"));
+                dev.bum.common.service.paymentgateway.refund.CardRefundCommand.builder()
+                        .pgPaymentId(payment.getPgPaymentId())
+                        .refundRequestId("verify-one")
+                        .amount(new BigDecimal("40"))
+                        .build();
         GatewayCardRefund pending = cardRefunds.saveAndFlush(GatewayCardRefund.pending(payment, command));
         CardPaymentRefund receipt = CardPaymentRefund.pending(command);
         receipt.complete("SUCCEEDED", LocalDateTime.of(2026,11,15,12,0));
@@ -111,8 +115,14 @@ class GatewayCorePostgresTest {
                 BankCompany.KB,"VERIFY-REFUND",payment.getAmount(),payment.getExpiresAt());
         account.deposit("입금자",LocalDateTime.of(2026,11,13,12,0));
         accounts.saveAndFlush(account);
-        var command = new dev.bum.common.service.paymentgateway.refund.BankRefundCommand(payment.getPgPaymentId(),"1",
-                new BigDecimal("1"),BankCompany.KB,"123456","owner");
+        var command = dev.bum.common.service.paymentgateway.refund.BankRefundCommand.builder()
+                .pgPaymentId(payment.getPgPaymentId())
+                .refundRequestId("1")
+                .amount(new BigDecimal("1"))
+                .refundBankCompany(BankCompany.KB)
+                .refundAccountNumber("123456")
+                .refundAccountHolder("owner")
+                .build();
         var receipt = BankVirtualAccountRefund.pending(command);
         receipt.complete("SUCCEEDED",LocalDateTime.of(2026,11,13,12,1));
         bankReceipts.saveAndFlush(receipt);
@@ -150,9 +160,15 @@ class GatewayCorePostgresTest {
     @Test
     void bankExpirationFlowAndPgHistoryAreAcceptedByTheActualPostgresSchema() {
         GatewayPayment payment = payment(merchant(), "VERIFY-BANK-EXPIRATION", PaymentMethod.BANK_TRANSFER);
-        var event = new dev.bum.payment_gateway_service.dto.bank.BankExpirationEvent(
-                payment.getPgPaymentId() + ":EXPIRE:INITIAL", payment.getPgPaymentId(), "1111-123456",
-                payment.getBankCompany(), payment.getAmount(), payment.getExpiresAt(), payment.getExpiresAt().plusSeconds(1));
+        var event = dev.bum.payment_gateway_service.dto.bank.BankExpirationEvent.builder()
+                .eventId(payment.getPgPaymentId() + ":EXPIRE:INITIAL")
+                .pgPaymentId(payment.getPgPaymentId())
+                .accountNumber("1111-123456")
+                .bankCompany(payment.getBankCompany())
+                .amount(payment.getAmount())
+                .expiresAt(payment.getExpiresAt())
+                .expiredAt(payment.getExpiresAt().plusSeconds(1))
+                .build();
         var outbox = transferEvents.saveAndFlush(dev.bum.payment_gateway_service.jpa.outbox.BankTransferOutbox.pending(
                 dev.bum.payment_gateway_service.jpa.outbox.BankTransferOutbox.Flow.BANK_EXPIRATION,
                 event.eventId(), event.pgPaymentId(), java.util.Map.of("eventId", event.eventId(), "expiredAt", event.expiredAt().toString())));
@@ -255,9 +271,17 @@ class GatewayCorePostgresTest {
         bankHistories.saveAndFlush(DummyVirtualAccountPaymentHistory.deposited(account));
         assertThat(accounts.findUnnotifiedDepositIds(org.springframework.data.domain.PageRequest.of(0, 100)))
                 .contains(payment.getPgPaymentId());
-        var bank = new dev.bum.payment_gateway_service.dto.bank.BankVirtualAccountDepositResponse(payment.getPgPaymentId(),
-                BankCompany.KB, BankCompany.KB.getBankName(), "VERIFY-BANK-ACCOUNT", payment.getAmount(),
-                payment.getExpiresAt(), "입금자", at, VirtualAccountPaymentStatus.DEPOSITED);
+        var bank = dev.bum.payment_gateway_service.dto.bank.BankVirtualAccountDepositResponse.builder()
+                .pgPaymentId(payment.getPgPaymentId())
+                .bankCompany(BankCompany.KB)
+                .bankName(BankCompany.KB.getBankName())
+                .accountNumber("VERIFY-BANK-ACCOUNT")
+                .amount(payment.getAmount())
+                .expiresAt(payment.getExpiresAt())
+                .depositorName("입금자")
+                .depositedAt(at)
+                .status(VirtualAccountPaymentStatus.DEPOSITED)
+                .build();
         payment.receiveDeposit(at);
         histories.saveAndFlush(GatewayPaymentHistory.deposited(payment, bank, GatewayPaymentStatus.WAITING_DEPOSIT));
         Long id = bankNotifications.saveAndFlush(GatewayBankNotification.pending(payment, bank)).getNotificationId();
@@ -344,9 +368,17 @@ class GatewayCorePostgresTest {
     void cardApprovalSnapshotAndLeasedNotificationAreMappedOnTheActualSchema() {
         GatewayPayment payment = payment(merchant(), "VERIFY-PG-CARD", PaymentMethod.CREDIT_CARD);
         dev.bum.payment_gateway_service.dto.card.FinancialCardApprovalResponse card =
-                new dev.bum.payment_gateway_service.dto.card.FinancialCardApprovalResponse(payment.getPgPaymentId(),
-                        "verify", CardCompany.SHINHAN, "a".repeat(64), "CARD-VERIFY", "4111-****-****-1111",
-                        payment.getAmount(), LocalDateTime.of(2026, 1, 1, 12, 0), CardPaymentHistoryStatus.APPROVED);
+                dev.bum.payment_gateway_service.dto.card.FinancialCardApprovalResponse.builder()
+                        .pgPaymentId(payment.getPgPaymentId())
+                        .buyerReference("verify")
+                        .cardCompany(CardCompany.SHINHAN)
+                        .cardIdentity("a".repeat(64))
+                        .transactionId("CARD-VERIFY")
+                        .maskedCardNumber("4111-****-****-1111")
+                        .amount(payment.getAmount())
+                        .approvedAt(LocalDateTime.of(2026, 1, 1, 12, 0))
+                        .status(CardPaymentHistoryStatus.APPROVED)
+                        .build();
         payment.approveCard(card.cardCompany(), card.approvedAt());
         histories.saveAndFlush(GatewayPaymentHistory.cardApproved(payment, card, "a".repeat(64)));
         Long id = notifications.saveAndFlush(GatewayCardNotification.pending(payment, card)).getNotificationId();
@@ -540,8 +572,12 @@ class GatewayCorePostgresTest {
     void cardApprovalClosureUsesTheActualGateSchema() {
         GatewayPayment payment = payment(merchant(), "VERIFY-CARD-GATE", PaymentMethod.CREDIT_CARD);
         dev.bum.payment_gateway_service.dto.card.FinancialCardApprovalGateRequest request =
-                new dev.bum.payment_gateway_service.dto.card.FinancialCardApprovalGateRequest(payment.getPgPaymentId(),
-                        payment.getBuyerReference(), payment.getAmount(), payment.getExpiresAt());
+                dev.bum.payment_gateway_service.dto.card.FinancialCardApprovalGateRequest.builder()
+                        .pgPaymentId(payment.getPgPaymentId())
+                        .buyerReference(payment.getBuyerReference())
+                        .amount(payment.getAmount())
+                        .expiresAt(payment.getExpiresAt())
+                        .build();
         CardApprovalGate gate = CardApprovalGate.open(request);
         entityManager.persistAndFlush(gate);
         gate.close();

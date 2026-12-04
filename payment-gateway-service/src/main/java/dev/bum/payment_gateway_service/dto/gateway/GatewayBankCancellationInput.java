@@ -1,7 +1,9 @@
 package dev.bum.payment_gateway_service.dto.gateway;
 
 import dev.bum.payment_gateway_service.dto.bank.BankVirtualAccountCancelRequest;
+import lombok.Builder;
 
+@Builder
 public record GatewayBankCancellationInput(
         // 은행에 보낼 최초 취소 입력.
         BankVirtualAccountCancelRequest bankRequest,

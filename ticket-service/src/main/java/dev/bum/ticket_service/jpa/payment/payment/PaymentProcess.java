@@ -36,10 +36,16 @@ public class PaymentProcess {
     private LocalDateTime lastTriedAt;
 
     // 전달받은 값으로 결제 객체를 초기화한다.
-    public PaymentProcess(PaymentProcessStage stage) {
+    private PaymentProcess(PaymentProcessStage stage) {
 
         this.stage = stage;
         this.lastTriedAt = LocalDateTime.now();
+    }
+
+    // 지정한 단계에서 결제 처리를 시작한다.
+    public static PaymentProcess start(PaymentProcessStage stage) {
+
+        return new PaymentProcess(stage);
     }
 
     // 결제 처리에서 연결된 위치 또는 대상을 변경한다.

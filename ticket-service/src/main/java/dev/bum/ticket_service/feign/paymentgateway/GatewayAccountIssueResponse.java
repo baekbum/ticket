@@ -2,9 +2,12 @@ package dev.bum.ticket_service.feign.paymentgateway;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import dev.bum.common.service.ticket.payment.enums.BankCompany;
+import lombok.Builder;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+@Builder
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record GatewayAccountIssueResponse(
         // 발급한 계좌에 연결된 PG 거래.

@@ -187,8 +187,13 @@ public class SeatManagementService {
         }
         List<SeatReadinessResponse.Area> areas = areaJpaRepository.findByEvent_EventIdIn(List.of(eventId)).stream()
                 .sorted(Comparator.comparing(Area::getAreaId))
-                .map(area -> new SeatReadinessResponse.Area(area.getAreaId(), area.getAreaName(), area.getLayoutKey(),
-                        area.getStatus(), seatsByArea.getOrDefault(area.getAreaId(), 0L)))
+                .map(area -> SeatReadinessResponse.Area.builder()
+                        .areaId(area.getAreaId())
+                        .areaName(area.getAreaName())
+                        .layoutKey(area.getLayoutKey())
+                        .status(area.getStatus())
+                        .seatCount(seatsByArea.getOrDefault(area.getAreaId(), 0L))
+                        .build())
                 .toList();
         int assignedSeats = (int) areas.stream().mapToLong(SeatReadinessResponse.Area::seatCount).sum();
         return new SeatReadinessResponse(seats.size(), seats.size() - assignedSeats, areas,

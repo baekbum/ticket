@@ -8,6 +8,8 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 
+@Builder(access = AccessLevel.PRIVATE)
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 @Entity
 @Table(name = "bank_virtual_account_refunds", uniqueConstraints = @UniqueConstraint(name = "uk_bank_virtual_account_refund_request", columnNames = {"pg_payment_id", "refund_request_id"}))
 @Getter
@@ -47,13 +49,13 @@ public class BankVirtualAccountRefund {
     // 최초 요청 조건을 기록한다.
     public static BankVirtualAccountRefund pending(BankRefundCommand request) {
 
-        BankVirtualAccountRefund row = new BankVirtualAccountRefund();
-        row.pgPaymentId = request.pgPaymentId();
-        row.refundRequestId = request.refundRequestId();
-        row.amount = request.amount();
-        row.requestHash = request.fingerprint();
-        row.status = "REQUESTED";
-        return row;
+        return BankVirtualAccountRefund.builder()
+                .pgPaymentId(request.pgPaymentId())
+                .refundRequestId(request.refundRequestId())
+                .amount(request.amount())
+                .requestHash(request.fingerprint())
+                .status("REQUESTED")
+                .build();
     }
 
     // 동일 키의 금액·계좌·원거래 변경을 거절한다.
@@ -84,6 +86,13 @@ public class BankVirtualAccountRefund {
     // 동일 요청에는 최초 확정 결과를 돌려준다.
     public BankRefundResult result() {
 
-        return new BankRefundResult(pgPaymentId, refundRequestId, amount, status, completedAt, requestHash);
+        return BankRefundResult.builder()
+                .pgPaymentId(pgPaymentId)
+                .refundRequestId(refundRequestId)
+                .amount(amount)
+                .outcome(status)
+                .completedAt(completedAt)
+                .requestHash(requestHash)
+                .build();
     }
 }

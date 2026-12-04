@@ -95,8 +95,12 @@ public class VirtualAccountIssuanceCheckoutService {
         }
 
         GatewayPaymentPrepareRequest request = preparation.request();
-        GatewayAccountIssueRequest issue = new GatewayAccountIssueRequest(request.merchantId(),
-                request.buyerReference(), request.amount(), request.bankCompany());
+        GatewayAccountIssueRequest issue = GatewayAccountIssueRequest.builder()
+                .merchantId(request.merchantId())
+                .buyerReference(request.buyerReference())
+                .amount(request.amount())
+                .bankCompany(request.bankCompany())
+                .build();
         GatewayAccountIssueResponse response = gateway.issue(preparation.pgPaymentId(), issue);
 
         return commands.issued(paymentNo, response);

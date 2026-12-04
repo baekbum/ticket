@@ -3,9 +3,12 @@ package dev.bum.payment_gateway_service.dto.gateway;
 import dev.bum.common.service.ticket.payment.enums.CardCompany;
 import dev.bum.payment_gateway_service.jpa.gateway.GatewayPaymentStatus;
 
+import lombok.Builder;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+@Builder
 public record GatewayCardApprovalResponse(
         // PG 거래 식별자.
         String pgPaymentId,

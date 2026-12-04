@@ -145,7 +145,12 @@ public class SeatCacheSyncFailureService {
             }
 
             failure.resolve("현재 DB 상태 기준 Redis 좌석 캐시 보정 완료");
-            return new SeatCacheSyncFailureHandleResponse(failure.getId(), failure.getStatus().name(), failure.getRetryCount(), failure.getResolvedMessage());
+            return SeatCacheSyncFailureHandleResponse.builder()
+                    .id(failure.getId())
+                    .status(failure.getStatus().name())
+                    .retryCount(failure.getRetryCount())
+                    .message(failure.getResolvedMessage())
+                    .build();
         } catch (RuntimeException e) {
             failure.failRetry(e.getMessage());
             throw e;
@@ -164,7 +169,12 @@ public class SeatCacheSyncFailureService {
         }
 
         failure.discard("운영자 판단으로 Redis 보정 대상에서 제외");
-        return new SeatCacheSyncFailureHandleResponse(failure.getId(), failure.getStatus().name(), failure.getRetryCount(), failure.getResolvedMessage());
+        return SeatCacheSyncFailureHandleResponse.builder()
+                .id(failure.getId())
+                .status(failure.getStatus().name())
+                .retryCount(failure.getRetryCount())
+                .message(failure.getResolvedMessage())
+                .build();
     }
 
     /**
@@ -245,20 +255,20 @@ public class SeatCacheSyncFailureService {
      */
     private SeatCacheSyncFailureResponse responseOf(SeatCacheSyncFailure failure) {
 
-        SeatCacheSyncFailureResponse response = new SeatCacheSyncFailureResponse();
-        response.setId(failure.getId());
-        response.setOperation(failure.getOperation());
-        response.setKeyPrefix(failure.getKeyPrefix());
-        response.setRedisKeys(failure.getRedisKeys());
-        response.setTargetValue(failure.getTargetValue());
-        response.setFailureMessage(failure.getFailureMessage());
-        response.setStatus(failure.getStatus().name());
-        response.setRetryCount(failure.getRetryCount());
-        response.setCreatedAt(failure.getCreatedAt());
-        response.setLastFailedAt(failure.getLastFailedAt());
-        response.setResolvedAt(failure.getResolvedAt());
-        response.setResolvedMessage(failure.getResolvedMessage());
-        return response;
+        return SeatCacheSyncFailureResponse.builder()
+                .id(failure.getId())
+                .operation(failure.getOperation())
+                .keyPrefix(failure.getKeyPrefix())
+                .redisKeys(failure.getRedisKeys())
+                .targetValue(failure.getTargetValue())
+                .failureMessage(failure.getFailureMessage())
+                .status(failure.getStatus().name())
+                .retryCount(failure.getRetryCount())
+                .createdAt(failure.getCreatedAt())
+                .lastFailedAt(failure.getLastFailedAt())
+                .resolvedAt(failure.getResolvedAt())
+                .resolvedMessage(failure.getResolvedMessage())
+                .build();
     }
 
     /**

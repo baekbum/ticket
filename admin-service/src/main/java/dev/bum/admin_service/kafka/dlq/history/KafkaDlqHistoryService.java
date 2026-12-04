@@ -42,7 +42,7 @@ public class KafkaDlqHistoryService {
         );
 
         return repository.findAll(specificationOf(normalizedCond), pageable)
-                .map(DlqMessageHandleHistoryResponse::new);
+                .map(history -> DlqMessageHandleHistoryResponse.builder().history(history).build());
     }
 
     /**
@@ -52,7 +52,7 @@ public class KafkaDlqHistoryService {
 
         DlqMessageHandleHistory history = repository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("DLQ 처리 이력을 찾을 수 없습니다. id=" + id));
-        return new DlqMessageHandleHistoryResponse(history);
+        return DlqMessageHandleHistoryResponse.builder().history(history).build();
     }
 
     /**

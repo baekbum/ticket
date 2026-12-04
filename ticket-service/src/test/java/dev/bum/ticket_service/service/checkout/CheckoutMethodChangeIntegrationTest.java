@@ -154,8 +154,19 @@ class CheckoutMethodChangeIntegrationTest {
             Payment payment=payments.findByPaymentNo(paymentNo).orElseThrow();
             assertThat(payment.getMethod()).isEqualTo(PaymentMethod.BANK_TRANSFER);
             assertThat(payment.getPgPaymentId()).isEqualTo(pgId);
-            return new GatewayAccountIssueResponse(pgId,1L,paymentNo,"owner",BankCompany.KB,BankCompany.KB.getBankName(),
-                    "ACCOUNT-1",new BigDecimal("10000"),payment.getGatewayExpiresAt(),"WAITING_DEPOSIT","WAITING_DEPOSIT");
+            return GatewayAccountIssueResponse.builder()
+                    .pgPaymentId(pgId)
+                    .merchantId(1L)
+                    .paymentNo(paymentNo)
+                    .buyerReference("owner")
+                    .bankCompany(BankCompany.KB)
+                    .bankName(BankCompany.KB.getBankName())
+                    .accountNumber("ACCOUNT-1")
+                    .amount(new BigDecimal("10000"))
+                    .expiresAt(payment.getGatewayExpiresAt())
+                    .pgStatus("WAITING_DEPOSIT")
+                    .bankStatus("WAITING_DEPOSIT")
+                    .build();
         });
     }
 
@@ -173,8 +184,16 @@ class CheckoutMethodChangeIntegrationTest {
     dev.bum.common.service.paymentgateway.payment.GatewayBankMethodChangeResponse cardSwitched(
             dev.bum.common.service.paymentgateway.payment.GatewayBankMethodChangeRequest request) {
         assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
-        return new dev.bum.common.service.paymentgateway.payment.GatewayBankMethodChangeResponse(pgId,1L,paymentNo,"owner",
-                PaymentMethod.CREDIT_CARD,new BigDecimal("10000"),request.expiresAt(),1);
+        return dev.bum.common.service.paymentgateway.payment.GatewayBankMethodChangeResponse.builder()
+                .pgPaymentId(pgId)
+                .merchantId(1L)
+                .paymentNo(paymentNo)
+                .buyerReference("owner")
+                .paymentMethod(PaymentMethod.CREDIT_CARD)
+                .amount(new BigDecimal("10000"))
+                .expiresAt(request.expiresAt())
+                .methodRevision(1)
+                .build();
     }
 
     @Test void unissuedBankSwitchesToCardAndManualRetryDoesNotIssueAnAccountOrPrepareNewPayment() {
@@ -205,7 +224,17 @@ class CheckoutMethodChangeIntegrationTest {
         when(gateway.prepare(any())).thenAnswer(inv->{
             GatewayPaymentPrepareRequest request=inv.getArgument(0);
             assertThat(request.paymentMethod()).isEqualTo(PaymentMethod.BANK_TRANSFER);
-            return new GatewayPaymentPrepareResponse(pgId,1L,paymentNo,"owner",PaymentMethod.BANK_TRANSFER,BankCompany.KB,new BigDecimal("10000"),request.expiresAt(),"READY");
+            return GatewayPaymentPrepareResponse.builder()
+                    .pgPaymentId(pgId)
+                    .merchantId(1L)
+                    .paymentNo(paymentNo)
+                    .buyerReference("owner")
+                    .paymentMethod(PaymentMethod.BANK_TRANSFER)
+                    .bankCompany(BankCompany.KB)
+                    .amount(new BigDecimal("10000"))
+                    .expiresAt(request.expiresAt())
+                    .status("READY")
+                    .build();
         });
         when(gateway.changeBankToCard(eq(pgId),any())).thenAnswer(inv->cardSwitched(inv.getArgument(1)));
         assertThat(checkout.confirm("owner","queue",cardSwitchRequest()).getPgPaymentId()).isEqualTo(pgId);
@@ -223,7 +252,16 @@ class CheckoutMethodChangeIntegrationTest {
 
     @Test void bankSwitchRejectsWrongPgResponseWithoutChangingLocalMethod() {
         initialBank(true);
-        when(gateway.changeBankToCard(eq(pgId),any())).thenReturn(new dev.bum.common.service.paymentgateway.payment.GatewayBankMethodChangeResponse(pgId,2L,paymentNo,"owner",PaymentMethod.CREDIT_CARD,new BigDecimal("10000"),deadline,1));
+        when(gateway.changeBankToCard(eq(pgId),any())).thenReturn(dev.bum.common.service.paymentgateway.payment.GatewayBankMethodChangeResponse.builder()
+                .pgPaymentId(pgId)
+                .merchantId(2L)
+                .paymentNo(paymentNo)
+                .buyerReference("owner")
+                .paymentMethod(PaymentMethod.CREDIT_CARD)
+                .amount(new BigDecimal("10000"))
+                .expiresAt(deadline)
+                .methodRevision(1)
+                .build());
         assertThatThrownBy(()->checkout.confirm("owner","queue",cardSwitchRequest())).isInstanceOf(IllegalStateException.class);
         assertThat(payments.findByPaymentNo(paymentNo).orElseThrow().getMethod()).isEqualTo(PaymentMethod.BANK_TRANSFER);
     }
@@ -234,12 +272,36 @@ class CheckoutMethodChangeIntegrationTest {
                 .paymentMethod(PaymentMethod.BANK_TRANSFER).bankCode("KB").build();
     }
     GatewayCardMethodChangeResponse switched(GatewayCardMethodChangeRequest request) {
-        return new GatewayCardMethodChangeResponse("SWITCHED",pgId,1L,paymentNo,"owner",PaymentMethod.BANK_TRANSFER,
-                new BigDecimal("10000"),BankCompany.KB,request.expiresAt(),1,null);
+        return GatewayCardMethodChangeResponse.builder()
+                .outcome("SWITCHED")
+                .pgPaymentId(pgId)
+                .merchantId(1L)
+                .paymentNo(paymentNo)
+                .buyerReference("owner")
+                .paymentMethod(PaymentMethod.BANK_TRANSFER)
+                .amount(new BigDecimal("10000"))
+                .bankCompany(BankCompany.KB)
+                .expiresAt(request.expiresAt())
+                .methodRevision(1)
+                .approval(null)
+                .build();
     }
     CardPaymentNotification approval() {
-        return new CardPaymentNotification(1,pgId+":APPROVE:INITIAL",1L,pgId,paymentNo,"owner",PaymentMethod.CREDIT_CARD,
-                PaymentStatus.PAID,new BigDecimal("10000"),"CARD-APPROVED",CardCompany.SHINHAN,"4111-****-****-1111",LocalDateTime.now());
+        return CardPaymentNotification.builder()
+                .version(1)
+                .eventId(pgId+":APPROVE:INITIAL")
+                .merchantId(1L)
+                .pgPaymentId(pgId)
+                .merchantPaymentNo(paymentNo)
+                .buyerReference("owner")
+                .paymentMethod(PaymentMethod.CREDIT_CARD)
+                .status(PaymentStatus.PAID)
+                .amount(new BigDecimal("10000"))
+                .transactionId("CARD-APPROVED")
+                .cardCompany(CardCompany.SHINHAN)
+                .maskedCardNumber("4111-****-****-1111")
+                .approvedAt(LocalDateTime.now())
+                .build();
     }
     FeignException unavailable() {
         return FeignException.errorStatus("switch",Response.builder().status(503).reason("unconfirmed")
@@ -268,8 +330,19 @@ class CheckoutMethodChangeIntegrationTest {
 
     @Test void successfulCardApprovalIsAppliedIdempotentlyAndNoAccountIsIssued() {
         CardPaymentNotification event=approval();
-        doReturn(new GatewayCardMethodChangeResponse("APPROVED",pgId,1L,paymentNo,"owner",
-                PaymentMethod.CREDIT_CARD,new BigDecimal("10000"),null,deadline,0,event)).when(gateway).changeCardToBank(anyString(),any());
+        doReturn(GatewayCardMethodChangeResponse.builder()
+                .outcome("APPROVED")
+                .pgPaymentId(pgId)
+                .merchantId(1L)
+                .paymentNo(paymentNo)
+                .buyerReference("owner")
+                .paymentMethod(PaymentMethod.CREDIT_CARD)
+                .amount(new BigDecimal("10000"))
+                .bankCompany(null)
+                .expiresAt(deadline)
+                .methodRevision(0)
+                .approval(event)
+                .build()).when(gateway).changeCardToBank(anyString(),any());
         PaymentResponse response=checkout.confirm("owner","queue",request());
         assertThat(response.getStatus()).isEqualTo(PaymentStatus.PAID);
         assertThat(response.getMethod()).isEqualTo(PaymentMethod.CREDIT_CARD);
@@ -292,8 +365,19 @@ class CheckoutMethodChangeIntegrationTest {
     }
 
     @Test void invalidPgMetadataNeverChangesTheLocalMethodOrIssuesAnAccount() {
-        doReturn(new GatewayCardMethodChangeResponse("SWITCHED",pgId,2L,paymentNo,"owner",
-                PaymentMethod.BANK_TRANSFER,new BigDecimal("10000"),BankCompany.KB,deadline,1,null)).when(gateway).changeCardToBank(anyString(),any());
+        doReturn(GatewayCardMethodChangeResponse.builder()
+                .outcome("SWITCHED")
+                .pgPaymentId(pgId)
+                .merchantId(2L)
+                .paymentNo(paymentNo)
+                .buyerReference("owner")
+                .paymentMethod(PaymentMethod.BANK_TRANSFER)
+                .amount(new BigDecimal("10000"))
+                .bankCompany(BankCompany.KB)
+                .expiresAt(deadline)
+                .methodRevision(1)
+                .approval(null)
+                .build()).when(gateway).changeCardToBank(anyString(),any());
         assertThatThrownBy(()->checkout.confirm("owner","queue",request())).isInstanceOf(IllegalStateException.class);
         assertThat(payments.findByPaymentNo(paymentNo).orElseThrow().getMethod()).isEqualTo(PaymentMethod.CREDIT_CARD);
         verify(gateway,never()).issue(anyString(),any());
@@ -337,8 +421,17 @@ class CheckoutMethodChangeIntegrationTest {
             GatewayPaymentPrepareRequest request=inv.getArgument(0);
             assertThat(request.paymentMethod()).isEqualTo(PaymentMethod.CREDIT_CARD);
             assertThat(request.expiresAt()).isEqualTo(deadline);
-            return new GatewayPaymentPrepareResponse(pgId,1L,paymentNo,"owner",PaymentMethod.CREDIT_CARD,null,
-                    request.amount(),request.expiresAt(),"READY");
+            return GatewayPaymentPrepareResponse.builder()
+                    .pgPaymentId(pgId)
+                    .merchantId(1L)
+                    .paymentNo(paymentNo)
+                    .buyerReference("owner")
+                    .paymentMethod(PaymentMethod.CREDIT_CARD)
+                    .bankCompany(null)
+                    .amount(request.amount())
+                    .expiresAt(request.expiresAt())
+                    .status("READY")
+                    .build();
         });
         assertThat(checkout.confirm("owner","queue",request()).getPgPaymentId()).isEqualTo(pgId);
         verify(gateway,times(1)).prepare(any());

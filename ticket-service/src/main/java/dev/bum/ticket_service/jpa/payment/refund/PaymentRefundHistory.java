@@ -14,6 +14,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 /** 환불 처리 사건을 누적한다. 요청 정보와 대상 티켓은 환불 스냅샷을 참조한다. */
+@Builder(access = AccessLevel.PRIVATE)
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 @Entity
 @Table(
         name = "payment_refund_histories",
@@ -83,14 +85,14 @@ public class PaymentRefundHistory {
             PaymentRefundProcessStatus before
     ) {
 
-        PaymentRefundHistory h = new PaymentRefundHistory();
-        h.paymentRefundProcess = process;
-        h.eventType = type;
-        h.beforeStatus = before;
-        h.afterStatus = process.getStatus();
-        h.failureReason = process.getFailureReason();
-        h.createdAt = LocalDateTime.now();
-        return h;
+        return PaymentRefundHistory.builder()
+                .paymentRefundProcess(process)
+                .eventType(type)
+                .beforeStatus(before)
+                .afterStatus(process.getStatus())
+                .failureReason(process.getFailureReason())
+                .createdAt(LocalDateTime.now())
+                .build();
     }
 
     // 결제 환불 이력을 생성한다.

@@ -49,10 +49,16 @@ public class TicketingExplanationSubmissionEntity {
     private Instant submittedAt;
 
     // 현재 요청 회차의 소명 제출을 생성한다.
-    public TicketingExplanationSubmissionEntity(TicketingExplanationEntity explanation, String body) {
+    private TicketingExplanationSubmissionEntity(TicketingExplanationEntity explanation, String body) {
 
         this.explanation = explanation;
         roundNumber = explanation.getCurrentRound();
         this.body = body;
+    }
+
+    // 현재 소명 차수의 제출 내역을 생성한다.
+    public static TicketingExplanationSubmissionEntity submit(TicketingExplanationEntity explanation, String body) {
+
+        return new TicketingExplanationSubmissionEntity(explanation, body);
     }
 }

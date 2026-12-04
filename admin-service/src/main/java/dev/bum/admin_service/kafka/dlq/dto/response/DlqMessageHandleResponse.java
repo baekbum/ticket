@@ -1,5 +1,6 @@
 package dev.bum.admin_service.kafka.dlq.dto.response;
 
+import lombok.Builder;
 import lombok.Getter;
 
 @Getter
@@ -30,6 +31,7 @@ public class DlqMessageHandleResponse {
     private final String reason;
 
     // 전달받은 값으로 실패 메시지 객체를 초기화한다.
+    @Builder
     public DlqMessageHandleResponse(
             String result,
             String dltTopic,

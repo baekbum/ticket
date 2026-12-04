@@ -180,9 +180,21 @@ class PaymentModelIntegrationTest {
 
     dev.bum.common.service.paymentgateway.notification.BankDepositNotification bankEvent(Payment payment, String buyer) {
         String id = "20261109550e8400-e29b-41d4-a716-446655440002";
-        return new dev.bum.common.service.paymentgateway.notification.BankDepositNotification(1, id + ":DEPOSIT:INITIAL",
-                1L, id, payment.getPaymentNo(), buyer, PaymentMethod.BANK_TRANSFER, PaymentStatus.PAID,
-                new BigDecimal("12000"), "1111-123456", BankCompany.KB, "입금자", LocalDateTime.now().withNano(123456000));
+        return dev.bum.common.service.paymentgateway.notification.BankDepositNotification.builder()
+                .version(1)
+                .eventId(id + ":DEPOSIT:INITIAL")
+                .merchantId(1L)
+                .pgPaymentId(id)
+                .merchantPaymentNo(payment.getPaymentNo())
+                .buyerReference(buyer)
+                .paymentMethod(PaymentMethod.BANK_TRANSFER)
+                .status(PaymentStatus.PAID)
+                .amount(new BigDecimal("12000"))
+                .accountNumber("1111-123456")
+                .bankCompany(BankCompany.KB)
+                .depositorName("입금자")
+                .depositedAt(LocalDateTime.now().withNano(123456000))
+                .build();
     }
 
     @Test
@@ -193,10 +205,21 @@ class PaymentModelIntegrationTest {
         String pgId = "20261109550e8400-e29b-41d4-a716-446655440000";
         payment.bindGatewayPayment(pgId);
         payments.flush();
-        CardPaymentNotification event = new CardPaymentNotification(1, pgId + ":APPROVE:INITIAL", 1L, pgId,
-                payment.getPaymentNo(), "user", PaymentMethod.CREDIT_CARD, PaymentStatus.PAID,
-                new BigDecimal("12000"), "CARD-STANDARD", CardCompany.SHINHAN, "4111-****-****-1111",
-                LocalDateTime.now());
+        CardPaymentNotification event = CardPaymentNotification.builder()
+                .version(1)
+                .eventId(pgId + ":APPROVE:INITIAL")
+                .merchantId(1L)
+                .pgPaymentId(pgId)
+                .merchantPaymentNo(payment.getPaymentNo())
+                .buyerReference("user")
+                .paymentMethod(PaymentMethod.CREDIT_CARD)
+                .status(PaymentStatus.PAID)
+                .amount(new BigDecimal("12000"))
+                .transactionId("CARD-STANDARD")
+                .cardCompany(CardCompany.SHINHAN)
+                .maskedCardNumber("4111-****-****-1111")
+                .approvedAt(LocalDateTime.now())
+                .build();
         CardPaymentNotificationResponse first = cardNotifications.receive(event);
         payments.flush();
         assertThat(first.outcome()).isEqualTo(CardPaymentNotificationResponse.Outcome.ACCEPTED);
@@ -450,10 +473,21 @@ class PaymentModelIntegrationTest {
         String pgId = "20261109550e8400-e29b-41d4-a716-446655440001";
         payment.bindGatewayPayment(pgId);
         payments.flush();
-        CardPaymentNotification event = new CardPaymentNotification(1, pgId + ":APPROVE:INITIAL", 1L, pgId,
-                payment.getPaymentNo(), "user", PaymentMethod.CREDIT_CARD, PaymentStatus.PAID,
-                new BigDecimal("12000"), "CARD-CANCELLED", CardCompany.SHINHAN, "4111-****-****-1111",
-                LocalDateTime.now());
+        CardPaymentNotification event = CardPaymentNotification.builder()
+                .version(1)
+                .eventId(pgId + ":APPROVE:INITIAL")
+                .merchantId(1L)
+                .pgPaymentId(pgId)
+                .merchantPaymentNo(payment.getPaymentNo())
+                .buyerReference("user")
+                .paymentMethod(PaymentMethod.CREDIT_CARD)
+                .status(PaymentStatus.PAID)
+                .amount(new BigDecimal("12000"))
+                .transactionId("CARD-CANCELLED")
+                .cardCompany(CardCompany.SHINHAN)
+                .maskedCardNumber("4111-****-****-1111")
+                .approvedAt(LocalDateTime.now())
+                .build();
         long historyCount = paymentHistories.count();
         assertThat(cardNotifications.receive(event).outcome()).isEqualTo(CardPaymentNotificationResponse.Outcome.REJECTED);
         payments.flush();

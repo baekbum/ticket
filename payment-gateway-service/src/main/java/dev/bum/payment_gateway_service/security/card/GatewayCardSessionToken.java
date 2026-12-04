@@ -60,8 +60,16 @@ public class GatewayCardSessionToken {
                 .claim("methodRevision", payment.getMethodRevision()).claim("scope", approve ? "APPROVE QUERY" : "QUERY")
                 .signWith(key, SignatureAlgorithm.HS256).compact();
 
-        return new GatewayCardSessionResponse(payment.getMerchant().getMerchantId(), payment.getPgPaymentId(),
-                payment.getMerchantPaymentNo(), payment.getBuyerReference(), payment.getAmount(), token, expires, approve);
+        return GatewayCardSessionResponse.builder()
+                .merchantId(payment.getMerchant().getMerchantId())
+                .pgPaymentId(payment.getPgPaymentId())
+                .paymentNo(payment.getMerchantPaymentNo())
+                .buyerReference(payment.getBuyerReference())
+                .amount(payment.getAmount())
+                .paymentSession(token)
+                .expiresAt(expires)
+                .canApprove(approve)
+                .build();
     }
 
     // JWT 사용자와 세션 사용자를 대조한다. 다른 용도의 JWT를 결제 세션으로 수용하지 않는다.

@@ -34,8 +34,10 @@ public class MerchantNotificationTargetResolver {
                 .filter(MerchantNotificationEndpoint::isActive)
                 .orElseThrow(() -> new IllegalArgumentException("사용 가능한 가맹점 통보 대상 설정이 필요합니다."));
 
-        return new MerchantNotificationTarget(validateUrl(target.getNotificationUrl()),
-                cipher.decrypt(target.getServiceTokenCiphertext()));
+        return MerchantNotificationTarget.builder()
+                .url(validateUrl(target.getNotificationUrl()))
+                .serviceToken(cipher.decrypt(target.getServiceTokenCiphertext()))
+                .build();
     }
 
     /**

@@ -167,8 +167,16 @@ class GatewayVirtualAccountDepositIntegrationTest {
                     mode.get().equals("CANCELLED") ? BankDepositNotificationResponse.Outcome.RESERVATION_CANCELLED
                             : BankDepositNotificationResponse.Outcome.APPLIED);
             if (mode.get().equals("BAD_ACK")) {
-                response = new BankDepositNotificationResponse(response.version(), "OTHER-EVENT", response.merchantId(),
-                        response.pgPaymentId(), response.merchantPaymentNo(), response.accountNumber(), response.amount(), response.outcome());
+                response = BankDepositNotificationResponse.builder()
+                        .version(response.version())
+                        .eventId("OTHER-EVENT")
+                        .merchantId(response.merchantId())
+                        .pgPaymentId(response.pgPaymentId())
+                        .merchantPaymentNo(response.merchantPaymentNo())
+                        .accountNumber(response.accountNumber())
+                        .amount(response.amount())
+                        .outcome(response.outcome())
+                        .build();
             }
             byte[] bytes = json.writeValueAsBytes(response);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
@@ -580,8 +588,17 @@ class GatewayVirtualAccountDepositIntegrationTest {
         BankDepositEvent original = BankDepositEvent.from(bank.find(id).orElseThrow());
         assertThat(bankClient.send(original).matches(original)).isTrue();
         BankVirtualAccountDepositResponse b = original.deposit();
-        BankDepositEvent changed = new BankDepositEvent(original.eventId(), new BankVirtualAccountDepositResponse(id,
-                b.bankCompany(), b.bankName(), b.accountNumber(), b.amount(), b.expiresAt(), "other-name", b.depositedAt(), b.status()));
+        BankDepositEvent changed = new BankDepositEvent(original.eventId(), BankVirtualAccountDepositResponse.builder()
+                .pgPaymentId(id)
+                .bankCompany(b.bankCompany())
+                .bankName(b.bankName())
+                .accountNumber(b.accountNumber())
+                .amount(b.amount())
+                .expiresAt(b.expiresAt())
+                .depositorName("other-name")
+                .depositedAt(b.depositedAt())
+                .status(b.status())
+                .build());
         assertThatThrownBy(() -> bankClient.send(changed)).isInstanceOf(RuntimeException.class);
         assertThat(histories.countByPaymentPgPaymentId(id)).isEqualTo(3);
         assertThat(event(id).getDepositorName()).isEqualTo("입금자");
@@ -702,8 +719,15 @@ class GatewayVirtualAccountDepositIntegrationTest {
         assertThat(expirationRow(id).getStatus()).isEqualTo("DELIVERED");
         assertThat(histories.countByPaymentPgPaymentId(id)).isEqualTo(3);
         BankExpirationEvent original = json.convertValue(expirationRow(id).getPayload(), BankExpirationEvent.class);
-        BankExpirationEvent changed = new BankExpirationEvent(original.eventId(), id, original.accountNumber(),
-                original.bankCompany(), original.amount(), original.expiresAt(), original.expiredAt().plusSeconds(1));
+        BankExpirationEvent changed = BankExpirationEvent.builder()
+                .eventId(original.eventId())
+                .pgPaymentId(id)
+                .accountNumber(original.accountNumber())
+                .bankCompany(original.bankCompany())
+                .amount(original.amount())
+                .expiresAt(original.expiresAt())
+                .expiredAt(original.expiredAt().plusSeconds(1))
+                .build();
         assertThatThrownBy(() -> expirationCommands.confirm(changed)).isInstanceOf(
                 dev.bum.payment_gateway_service.exception.GatewayPaymentConflictException.class);
         assertThat(histories.countByPaymentPgPaymentId(id)).isEqualTo(3);
@@ -721,8 +745,15 @@ class GatewayVirtualAccountDepositIntegrationTest {
 
     @Test void unsignedOrWrongOriginalExpirationCannotChangeAPgPayment() throws Exception {
         String id = issue("merchant-a", "EXPIRE-VALIDATION");
-        BankExpirationEvent wrong = new BankExpirationEvent(id + ":EXPIRE:INITIAL", id, request(id).getAccountNumber(),
-                BankCompany.KB, new BigDecimal("101"), deadline, deadline.plusSeconds(1));
+        BankExpirationEvent wrong = BankExpirationEvent.builder()
+                .eventId(id + ":EXPIRE:INITIAL")
+                .pgPaymentId(id)
+                .accountNumber(request(id).getAccountNumber())
+                .bankCompany(BankCompany.KB)
+                .amount(new BigDecimal("101"))
+                .expiresAt(deadline)
+                .expiredAt(deadline.plusSeconds(1))
+                .build();
         mvc.perform(post("/internal/financial-simulations/gateway/bank-expirations")
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(wrong)))
                 .andExpect(status().isUnauthorized());
@@ -732,8 +763,15 @@ class GatewayVirtualAccountDepositIntegrationTest {
                 .andExpect(status().isConflict());
         assertThat(payments.findById(id).orElseThrow().getStatus()).isEqualTo(GatewayPaymentStatus.WAITING_DEPOSIT);
         bank.deposit(request(id)); bankDispatcher.retryPending();
-        BankExpirationEvent impossible = new BankExpirationEvent(id + ":EXPIRE:INITIAL", id, request(id).getAccountNumber(),
-                BankCompany.KB, new BigDecimal("100"), deadline, deadline.plusSeconds(1));
+        BankExpirationEvent impossible = BankExpirationEvent.builder()
+                .eventId(id + ":EXPIRE:INITIAL")
+                .pgPaymentId(id)
+                .accountNumber(request(id).getAccountNumber())
+                .bankCompany(BankCompany.KB)
+                .amount(new BigDecimal("100"))
+                .expiresAt(deadline)
+                .expiredAt(deadline.plusSeconds(1))
+                .build();
         assertThatThrownBy(() -> expirationCommands.confirm(impossible))
                 .isInstanceOf(dev.bum.payment_gateway_service.exception.GatewayPaymentConflictException.class);
         assertThat(payments.findById(id).orElseThrow().getStatus()).isEqualTo(GatewayPaymentStatus.PAID);
@@ -800,8 +838,15 @@ class GatewayVirtualAccountDepositIntegrationTest {
     }
 
     String prepare(String token, String number) throws Exception {
-        GatewayPaymentPrepareRequest request = new GatewayPaymentPrepareRequest(null, number, "buyer", PaymentMethod.BANK_TRANSFER,
-                new BigDecimal("100"), deadline, BankCompany.KB);
+        GatewayPaymentPrepareRequest request = GatewayPaymentPrepareRequest.builder()
+                .merchantId(null)
+                .paymentNo(number)
+                .buyerReference("buyer")
+                .paymentMethod(PaymentMethod.BANK_TRANSFER)
+                .amount(new BigDecimal("100"))
+                .expiresAt(deadline)
+                .bankCompany(BankCompany.KB)
+                .build();
         return json.readTree(mvc.perform(post("/api/v1/payments/gateway/prepare").header("Merchant", "merchant-b".equals(token) ? second.getMerchantId() : first.getMerchantId())
                 .header("credentialKey", token)
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(request)))
@@ -809,8 +854,12 @@ class GatewayVirtualAccountDepositIntegrationTest {
     }
 
     GatewayVirtualAccountDepositRequest request(String id) {
-        return new GatewayVirtualAccountDepositRequest(accounts.findByPgPaymentId(id).orElseThrow().getAccountNumber(),
-                "입금자", new BigDecimal("100"), depositedAt);
+        return GatewayVirtualAccountDepositRequest.builder()
+                .accountNumber(accounts.findByPgPaymentId(id).orElseThrow().getAccountNumber())
+                .depositorName("입금자")
+                .amount(new BigDecimal("100"))
+                .depositedAt(depositedAt)
+                .build();
     }
 
     ResultActions deposit(String id) throws Exception { return postDeposit(request(id)); }

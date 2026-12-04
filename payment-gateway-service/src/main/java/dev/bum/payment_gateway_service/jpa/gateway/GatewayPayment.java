@@ -6,6 +6,8 @@ import dev.bum.common.service.ticket.payment.enums.PaymentMethod;
 import dev.bum.payment_gateway_service.jpa.merchant.Merchant;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
@@ -21,6 +23,8 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
+@Builder(access = AccessLevel.PRIVATE)
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 @Entity
 @Table(name = "gateway_payments", uniqueConstraints = {
         @UniqueConstraint(name = "uk_gateway_payments_merchant_no", columnNames = {"merchant_id", "merchant_payment_no"}),
@@ -122,17 +126,18 @@ public class GatewayPayment {
     // 금융 실행 없이 최초 PG 거래를 준비한다.
     public static GatewayPayment prepare(Merchant merchant, GatewayPaymentTerms terms) {
 
-        GatewayPayment payment = new GatewayPayment();
-        payment.merchant = merchant;
-        payment.merchantPaymentNo = terms.paymentNo();
-        payment.buyerReference = terms.buyerReference();
-        payment.paymentMethod = terms.paymentMethod();
-        payment.bankCompany = terms.bankCompany();
-        payment.amount = terms.amount();
-        payment.refundedAmount = BigDecimal.ZERO.setScale(2);
-        payment.status = GatewayPaymentStatus.READY;
-        payment.creationRequestHash = terms.fingerprint();
-        payment.expiresAt = terms.expiresAt();
+        GatewayPayment payment = GatewayPayment.builder()
+                .merchant(merchant)
+                .merchantPaymentNo(terms.paymentNo())
+                .buyerReference(terms.buyerReference())
+                .paymentMethod(terms.paymentMethod())
+                .bankCompany(terms.bankCompany())
+                .amount(terms.amount())
+                .refundedAmount(BigDecimal.ZERO.setScale(2))
+                .status(GatewayPaymentStatus.READY)
+                .creationRequestHash(terms.fingerprint())
+                .expiresAt(terms.expiresAt())
+                .build();
 
         return payment;
     }

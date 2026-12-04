@@ -3,8 +3,11 @@ package dev.bum.payment_gateway_service.dto.gateway;
 import dev.bum.common.service.ticket.payment.enums.BankCompany;
 import jakarta.validation.constraints.*;
 
+import lombok.Builder;
+
 import java.math.BigDecimal;
 
+@Builder
 public record GatewayVirtualAccountPaymentCancelRequest(
         // 인증 주체와 교차 검증할 선택적 코드. 이 값으로 가맹점을 선택하지 않는다.
         @Positive Long merchantId,

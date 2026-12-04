@@ -6,6 +6,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 
+import lombok.Builder;
+
 import java.time.Instant;
 import java.time.LocalDate;
 
@@ -35,6 +37,7 @@ public final class TicketingExplanationSanction {
     ) {
     }
 
+    @Builder
     public record Result(
             // 제재 대상으로 확정된 예매 ID.
             long reservationId,

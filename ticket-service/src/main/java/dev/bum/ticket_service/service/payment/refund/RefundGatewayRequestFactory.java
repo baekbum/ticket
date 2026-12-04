@@ -12,9 +12,14 @@ final class RefundGatewayRequestFactory {
 
     static GatewayPaymentRefundRequest from(PaymentRefundProcess process, long merchantId, RefundAccountCipher cipher) {
         PaymentRefundSnapshot snapshot = process.getRefund().getSnapshot();
-        return new GatewayPaymentRefundRequest(merchantId, process.getReservation().getUserId(),
-                BigDecimal.valueOf(snapshot.getRefundAmount()), snapshot.getRefundBankCompany(),
-                process.getPayment().getMethod() == PaymentMethod.BANK_TRANSFER
-                        ? cipher.decrypt(snapshot.getRefundAccountCiphertext()) : null, snapshot.getRefundAccountHolder());
+        return GatewayPaymentRefundRequest.builder()
+                .merchantId(merchantId)
+                .buyerReference(process.getReservation().getUserId())
+                .amount(BigDecimal.valueOf(snapshot.getRefundAmount()))
+                .refundBankCompany(snapshot.getRefundBankCompany())
+                .refundAccountNumber(process.getPayment().getMethod() == PaymentMethod.BANK_TRANSFER
+                        ? cipher.decrypt(snapshot.getRefundAccountCiphertext()) : null)
+                .refundAccountHolder(snapshot.getRefundAccountHolder())
+                .build();
     }
 }

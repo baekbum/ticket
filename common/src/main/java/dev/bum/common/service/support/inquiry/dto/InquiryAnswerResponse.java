@@ -1,7 +1,10 @@
 package dev.bum.common.service.support.inquiry.dto;
 
+import lombok.Builder;
+
 import java.time.LocalDateTime;
 
+@Builder
 public record InquiryAnswerResponse(
         // 문의 답변 식별자.
         Long inquiryAnswerId,

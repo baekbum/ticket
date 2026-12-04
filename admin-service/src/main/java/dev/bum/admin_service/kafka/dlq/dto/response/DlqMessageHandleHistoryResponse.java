@@ -2,6 +2,7 @@ package dev.bum.admin_service.kafka.dlq.dto.response;
 
 import dev.bum.admin_service.kafka.dlq.history.DlqMessageHandleHistory;
 
+import lombok.Builder;
 import lombok.Getter;
 
 import java.time.LocalDateTime;
@@ -55,6 +56,7 @@ public class DlqMessageHandleHistoryResponse {
     private final LocalDateTime handledAt;
 
     // 전달받은 값으로 실패 메시지 처리 이력 객체를 초기화한다.
+    @Builder
     public DlqMessageHandleHistoryResponse(DlqMessageHandleHistory history) {
 
         this.id = history.getId();

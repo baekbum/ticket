@@ -32,8 +32,15 @@ class VirtualAccountIssuanceCheckoutRetryTest {
     @Mock PaymentGatewayTransactionClient gateway;
     @InjectMocks VirtualAccountIssuanceCheckoutService issuance;
     final String id = "20261112550e8400-e29b-41d4-a716-446655440000";
-    final GatewayPaymentPrepareRequest request = new GatewayPaymentPrepareRequest(1L, "PAY-1", "owner",
-            PaymentMethod.BANK_TRANSFER, BigDecimal.valueOf(100), LocalDateTime.of(2026, 11, 13, 23, 59, 59), BankCompany.KB);
+    final GatewayPaymentPrepareRequest request = GatewayPaymentPrepareRequest.builder()
+            .merchantId(1L)
+            .paymentNo("PAY-1")
+            .buyerReference("owner")
+            .paymentMethod(PaymentMethod.BANK_TRANSFER)
+            .amount(BigDecimal.valueOf(100))
+            .expiresAt(LocalDateTime.of(2026, 11, 13, 23, 59, 59))
+            .bankCompany(BankCompany.KB)
+            .build();
     final PaymentResponse local = PaymentResponse.builder().paymentNo("PAY-1").pgPaymentId(id)
             .method(PaymentMethod.BANK_TRANSFER).build();
 

@@ -48,8 +48,12 @@ public class GatewayVirtualAccountCancelCommands {
         requireMerchant(principal, request.merchantId());
         GatewayPayment payment = ownedPayment(principal, id);
         validateRequest(payment, request);
-        BankVirtualAccountCancelRequest bank = new BankVirtualAccountCancelRequest(id, request.bankCompany(),
-                request.accountNumber(), request.amount());
+        BankVirtualAccountCancelRequest bank = BankVirtualAccountCancelRequest.builder()
+                .pgPaymentId(id)
+                .bankCompany(request.bankCompany())
+                .accountNumber(request.accountNumber())
+                .amount(request.amount())
+                .build();
         Optional<BankTransferOutbox> previous = events.findByFlowAndPgPaymentId(
                 BankTransferOutbox.Flow.BANK_CANCEL_REQUEST, id);
 
@@ -64,9 +68,14 @@ public class GatewayVirtualAccountCancelCommands {
         }
 
         Merchant merchant = payment.getMerchant();
-        GatewayBankCancellationInput input = new GatewayBankCancellationInput(bank, merchant.getMerchantId(),
-                payment.getMerchantPaymentNo(), payment.getBuyerReference(), merchant.getNotificationContract(),
-                merchant.getNotificationTargetKey());
+        GatewayBankCancellationInput input = GatewayBankCancellationInput.builder()
+                .bankRequest(bank)
+                .merchantId(merchant.getMerchantId())
+                .merchantPaymentNo(payment.getMerchantPaymentNo())
+                .buyerReference(payment.getBuyerReference())
+                .notificationContract(merchant.getNotificationContract())
+                .notificationTargetKey(merchant.getNotificationTargetKey())
+                .build();
         BankTransferOutbox event = events.saveAndFlush(BankTransferOutbox.pending(
                 BankTransferOutbox.Flow.BANK_CANCEL_REQUEST, id + ":CANCEL:INITIAL", id, map(input)));
 
@@ -116,14 +125,28 @@ public class GatewayVirtualAccountCancelCommands {
             histories.saveAndFlush(GatewayPaymentHistory.virtualAccountCancellationRejected(payment, result.reason()));
         }
 
-        BankCancellationNotification notification = new BankCancellationNotification(1, event.getEventId(),
-                input.merchantId(), payment.getPgPaymentId(), input.merchantPaymentNo(), input.buyerReference(),
-                PaymentMethod.BANK_TRANSFER, input.bankRequest().amount(), input.bankRequest().accountNumber(),
-                input.bankRequest().bankCompany(), result.outcome(), result.reason(),
-                "CANCELLED".equals(result.outcome()) ? payment.getCancelledAt() : null, false);
+        BankCancellationNotification notification = BankCancellationNotification.builder()
+                .version(1)
+                .eventId(event.getEventId())
+                .merchantId(input.merchantId())
+                .pgPaymentId(payment.getPgPaymentId())
+                .merchantPaymentNo(input.merchantPaymentNo())
+                .buyerReference(input.buyerReference())
+                .paymentMethod(PaymentMethod.BANK_TRANSFER)
+                .amount(input.bankRequest().amount())
+                .accountNumber(input.bankRequest().accountNumber())
+                .bankCompany(input.bankRequest().bankCompany())
+                .outcome(result.outcome())
+                .reason(result.reason())
+                .cancelledAt("CANCELLED".equals(result.outcome()) ? payment.getCancelledAt() : null)
+                .fundsReturned(false)
+                .build();
         events.saveAndFlush(BankTransferOutbox.pending(BankTransferOutbox.Flow.MERCHANT_CANCEL_RESULT,
-                notification.eventId(), payment.getPgPaymentId(), map(new GatewayBankCancellationNotification(notification,
-                        input.notificationContract(), input.notificationTargetKey()))));
+                notification.eventId(), payment.getPgPaymentId(), map(GatewayBankCancellationNotification.builder()
+                        .notification(notification)
+                        .notificationContract(input.notificationContract())
+                        .notificationTargetKey(input.notificationTargetKey())
+                        .build())));
         event.delivered(map(result));
         events.saveAndFlush(event);
     }
@@ -209,9 +232,16 @@ public class GatewayVirtualAccountCancelCommands {
         BankVirtualAccountCancellationResult result = event.getResult() == null ? null
                 : json.convertValue(event.getResult(), BankVirtualAccountCancellationResult.class);
 
-        return new GatewayVirtualAccountCancellationResponse(payment.getPgPaymentId(), payment.getMerchantPaymentNo(),
-                event.getEventId(), result == null ? "PROCESSING" : result.outcome(), result == null ? null : result.reason(),
-                payment.getStatus(), result != null && "CANCELLED".equals(result.outcome()) ? payment.getCancelledAt() : null, false);
+        return GatewayVirtualAccountCancellationResponse.builder()
+                .pgPaymentId(payment.getPgPaymentId())
+                .paymentNo(payment.getMerchantPaymentNo())
+                .eventId(event.getEventId())
+                .status(result == null ? "PROCESSING" : result.outcome())
+                .reason(result == null ? null : result.reason())
+                .pgStatus(payment.getStatus())
+                .cancelledAt(result != null && "CANCELLED".equals(result.outcome()) ? payment.getCancelledAt() : null)
+                .fundsReturned(false)
+                .build();
     }
 
     /**

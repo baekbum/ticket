@@ -46,15 +46,22 @@ public class GatewayVirtualAccountIssueCommandService {
         Optional<GatewayPaymentHistory> existing = issuedHistory(pgPaymentId);
 
         if (existing.isPresent()) {
-            return new GatewayVirtualAccountIssuePreparation(bankRequest, replay(payment, existing.get()),
-                    merchant.getStatus() == MerchantStatus.ACTIVE);
+            return GatewayVirtualAccountIssuePreparation.builder()
+                    .bankRequest(bankRequest)
+                    .replay(replay(payment, existing.get()))
+                    .activeMerchant(merchant.getStatus() == MerchantStatus.ACTIVE)
+                    .build();
         }
 
         if (payment.getStatus() != GatewayPaymentStatus.READY) {
             throw new GatewayPaymentConflictException("새 계좌를 발급할 수 없는 PG 거래 상태입니다.");
         }
 
-        return new GatewayVirtualAccountIssuePreparation(bankRequest, null, merchant.getStatus() == MerchantStatus.ACTIVE);
+        return GatewayVirtualAccountIssuePreparation.builder()
+                .bankRequest(bankRequest)
+                .replay(null)
+                .activeMerchant(merchant.getStatus() == MerchantStatus.ACTIVE)
+                .build();
     }
 
     /**
@@ -178,9 +185,15 @@ public class GatewayVirtualAccountIssueCommandService {
             throw new FinancialProviderResponseException();
         }
 
-        BankVirtualAccountIssueResponse bank = new BankVirtualAccountIssueResponse(payment.getPgPaymentId(),
-                payment.getBankCompany(), bankName, accountNumber, payment.getAmount(), payment.getExpiresAt(),
-                VirtualAccountPaymentStatus.WAITING_DEPOSIT);
+        BankVirtualAccountIssueResponse bank = BankVirtualAccountIssueResponse.builder()
+                .pgPaymentId(payment.getPgPaymentId())
+                .bankCompany(payment.getBankCompany())
+                .bankName(bankName)
+                .accountNumber(accountNumber)
+                .amount(payment.getAmount())
+                .expiresAt(payment.getExpiresAt())
+                .status(VirtualAccountPaymentStatus.WAITING_DEPOSIT)
+                .build();
 
         return GatewayVirtualAccountPaymentIssueResponse.from(payment, bank);
     }

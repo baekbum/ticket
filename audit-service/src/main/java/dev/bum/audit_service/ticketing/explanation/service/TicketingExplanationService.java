@@ -95,13 +95,13 @@ public class TicketingExplanationService {
 
         TicketingExplanationEntity explanation = explanations.findById(id).orElseThrow(this::notFound);
 
-        return new Detail(
-                explanation.toCase(),
-                details.history(id),
-                details.submissions(id),
-                explanation.toCancellationTarget(),
-                sanctions.findById(id).map(TicketingExplanationSanctionEntity::toResult).orElse(null)
-        );
+        return Detail.builder()
+                .explanation(explanation.toCase())
+                .history(details.history(id))
+                .submissions(details.submissions(id))
+                .cancellationTarget(explanation.toCancellationTarget())
+                .sanction(sanctions.findById(id).map(TicketingExplanationSanctionEntity::toResult).orElse(null))
+                .build();
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

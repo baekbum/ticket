@@ -160,12 +160,33 @@ class GatewayMerchantIntegrationTest {
         prepared("test-merchant-a", request("PAY-CONFLICT", "4000"));
         List<GatewayPaymentPrepareRequest> changed = List.of(
                 request("PAY-CONFLICT", "5000"),
-                new GatewayPaymentPrepareRequest(null, "PAY-CONFLICT", "another", PaymentMethod.CREDIT_CARD,
-                        new BigDecimal("4000"), deadline, null),
-                new GatewayPaymentPrepareRequest(null, "PAY-CONFLICT", "buyer", PaymentMethod.BANK_TRANSFER,
-                        new BigDecimal("4000"), deadline, BankCompany.KB),
-                new GatewayPaymentPrepareRequest(null, "PAY-CONFLICT", "buyer", PaymentMethod.CREDIT_CARD,
-                        new BigDecimal("4000"), deadline.plusSeconds(1), null));
+                GatewayPaymentPrepareRequest.builder()
+                        .merchantId(null)
+                        .paymentNo("PAY-CONFLICT")
+                        .buyerReference("another")
+                        .paymentMethod(PaymentMethod.CREDIT_CARD)
+                        .amount(new BigDecimal("4000"))
+                        .expiresAt(deadline)
+                        .bankCompany(null)
+                        .build(),
+                GatewayPaymentPrepareRequest.builder()
+                        .merchantId(null)
+                        .paymentNo("PAY-CONFLICT")
+                        .buyerReference("buyer")
+                        .paymentMethod(PaymentMethod.BANK_TRANSFER)
+                        .amount(new BigDecimal("4000"))
+                        .expiresAt(deadline)
+                        .bankCompany(BankCompany.KB)
+                        .build(),
+                GatewayPaymentPrepareRequest.builder()
+                        .merchantId(null)
+                        .paymentNo("PAY-CONFLICT")
+                        .buyerReference("buyer")
+                        .paymentMethod(PaymentMethod.CREDIT_CARD)
+                        .amount(new BigDecimal("4000"))
+                        .expiresAt(deadline.plusSeconds(1))
+                        .bankCompany(null)
+                        .build());
         for (var request : changed) {
             prepare("test-merchant-a", request).andExpect(status().isConflict())
                     .andExpect(jsonPath("$.code").value("GATEWAY_PAYMENT_REQUEST_MISMATCH"));
@@ -183,8 +204,15 @@ class GatewayMerchantIntegrationTest {
                 .header("X-Payment-Provider-Token", "test-provider")).andExpect(status().isUnauthorized());
         prepare("invalid", request("PAY-AUTH", "4000")).andExpect(status().isUnauthorized());
         prepare("test-unregistered", request("PAY-AUTH", "4000")).andExpect(status().isUnauthorized());
-        var spoofed = new GatewayPaymentPrepareRequest(second.getMerchantId(), "PAY-AUTH", "buyer",
-                PaymentMethod.CREDIT_CARD, new BigDecimal("4000"), deadline, null);
+        var spoofed = GatewayPaymentPrepareRequest.builder()
+                .merchantId(second.getMerchantId())
+                .paymentNo("PAY-AUTH")
+                .buyerReference("buyer")
+                .paymentMethod(PaymentMethod.CREDIT_CARD)
+                .amount(new BigDecimal("4000"))
+                .expiresAt(deadline)
+                .bankCompany(null)
+                .build();
         prepare("test-merchant-a", spoofed).andExpect(status().isForbidden());
         assertThat(payments.count()).isZero();
     }
@@ -307,12 +335,33 @@ class GatewayMerchantIntegrationTest {
     void invalidMethodBankPrecisionAndExpiredNewRequestsAreRejected() throws Exception {
         List<GatewayPaymentPrepareRequest> invalid = List.of(
                 request("PAY-INVALID", "1.234"),
-                new GatewayPaymentPrepareRequest(null, "PAY-INVALID", "buyer", PaymentMethod.KAKAO_PAY,
-                        new BigDecimal("4000"), deadline, null),
-                new GatewayPaymentPrepareRequest(null, "PAY-INVALID", "buyer", PaymentMethod.BANK_TRANSFER,
-                        new BigDecimal("4000"), deadline, null),
-                new GatewayPaymentPrepareRequest(null, "PAY-INVALID", "buyer", PaymentMethod.CREDIT_CARD,
-                        new BigDecimal("4000"), LocalDateTime.now().minusDays(1), null));
+                GatewayPaymentPrepareRequest.builder()
+                        .merchantId(null)
+                        .paymentNo("PAY-INVALID")
+                        .buyerReference("buyer")
+                        .paymentMethod(PaymentMethod.KAKAO_PAY)
+                        .amount(new BigDecimal("4000"))
+                        .expiresAt(deadline)
+                        .bankCompany(null)
+                        .build(),
+                GatewayPaymentPrepareRequest.builder()
+                        .merchantId(null)
+                        .paymentNo("PAY-INVALID")
+                        .buyerReference("buyer")
+                        .paymentMethod(PaymentMethod.BANK_TRANSFER)
+                        .amount(new BigDecimal("4000"))
+                        .expiresAt(deadline)
+                        .bankCompany(null)
+                        .build(),
+                GatewayPaymentPrepareRequest.builder()
+                        .merchantId(null)
+                        .paymentNo("PAY-INVALID")
+                        .buyerReference("buyer")
+                        .paymentMethod(PaymentMethod.CREDIT_CARD)
+                        .amount(new BigDecimal("4000"))
+                        .expiresAt(LocalDateTime.now().minusDays(1))
+                        .bankCompany(null)
+                        .build());
         for (var request : invalid) prepare("test-merchant-a", request).andExpect(status().isBadRequest());
         assertThat(payments.count()).isZero();
     }
@@ -328,8 +377,15 @@ class GatewayMerchantIntegrationTest {
     }
 
     GatewayPaymentPrepareRequest request(String no, String amount) {
-        return new GatewayPaymentPrepareRequest(null, no, "buyer", PaymentMethod.CREDIT_CARD,
-                new BigDecimal(amount), deadline, null);
+        return GatewayPaymentPrepareRequest.builder()
+                .merchantId(null)
+                .paymentNo(no)
+                .buyerReference("buyer")
+                .paymentMethod(PaymentMethod.CREDIT_CARD)
+                .amount(new BigDecimal(amount))
+                .expiresAt(deadline)
+                .bankCompany(null)
+                .build();
     }
 
     ResultActions prepare(String token, GatewayPaymentPrepareRequest request) throws Exception {

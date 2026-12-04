@@ -58,14 +58,31 @@ public class TicketingDetectionLogPersistenceService {
     public TicketingDetectionLogDetailResponse selectById(Long id) {
         TicketingDetectionLogEntity log = repository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "해당 티켓팅 탐지 로그가 존재하지 않습니다."));
-        return new TicketingDetectionLogDetailResponse(log.getId(), log.getEventId(), log.getUserId(),
-                log.getDetectionType(), log.getOccurredAt(), log.getTraceId(), log.getSessionKeyHash(), log.getEvidence());
+        return TicketingDetectionLogDetailResponse.builder()
+                .id(log.getId())
+                .eventId(log.getEventId())
+                .userId(log.getUserId())
+                .detectionType(log.getDetectionType())
+                .occurredAt(log.getOccurredAt())
+                .traceId(log.getTraceId())
+                .sessionKeyHash(log.getSessionKeyHash())
+                .evidence(log.getEvidence())
+                .build();
     }
 
     @Transactional(readOnly = true)
     public CustomPageResponse<TicketingDetectionLogListResponse> selectByCond(TicketingDetectionLogCondRequest cond) {
         TicketingDetectionLogCondRequest criteria = cond == null
-                ? new TicketingDetectionLogCondRequest(null, null, null, null, null, null, null, null)
+                ? TicketingDetectionLogCondRequest.builder()
+                        .eventId(null)
+                        .userId(null)
+                        .sessionKeyHash(null)
+                        .detectionType(null)
+                        .occurredFrom(null)
+                        .occurredTo(null)
+                        .page(null)
+                        .size(null)
+                        .build()
                 : cond;
         if (criteria.occurredFrom() != null && criteria.occurredTo() != null
                 && criteria.occurredFrom().isAfter(criteria.occurredTo())) {
@@ -80,8 +97,13 @@ public class TicketingDetectionLogPersistenceService {
         }
 
         Page<TicketingDetectionLogListResponse> result = repository.findAll(makeSpec(criteria), pageable)
-                .map(log -> new TicketingDetectionLogListResponse(
-                        log.getId(), log.getEventId(), log.getUserId(), log.getDetectionType(), log.getOccurredAt()));
+                .map(log -> TicketingDetectionLogListResponse.builder()
+                        .id(log.getId())
+                        .eventId(log.getEventId())
+                        .userId(log.getUserId())
+                        .detectionType(log.getDetectionType())
+                        .occurredAt(log.getOccurredAt())
+                        .build());
         return CustomPageResponse.of(result.getContent(), result.getSize(), result.getNumber(),
                 result.getTotalElements(), result.getTotalPages());
     }

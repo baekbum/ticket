@@ -164,7 +164,14 @@ class GatewayCardRefundIntegrationTest {
     }
 
     GatewayPaymentRefundRequest request(String amount) {
-        return new GatewayPaymentRefundRequest(first.getMerchantId(), "buyer", new BigDecimal(amount), null, null, null);
+        return GatewayPaymentRefundRequest.builder()
+                .merchantId(first.getMerchantId())
+                .buyerReference("buyer")
+                .amount(new BigDecimal(amount))
+                .refundBankCompany(null)
+                .refundAccountNumber(null)
+                .refundAccountHolder(null)
+                .build();
     }
 
     PaymentRefundResult call(String key, String amount, boolean withdraw) {
@@ -226,19 +233,40 @@ class GatewayCardRefundIntegrationTest {
 
     @Test void anotherMerchantCannotAccessTheTransactionButCanUseTheSamePaymentNumberAndRefundKey() {
         assertThatThrownBy(() -> service.execute(new AuthenticatedMerchant(second.getMerchantId()), paymentId, "one",
-                new GatewayPaymentRefundRequest(second.getMerchantId(), "buyer", new BigDecimal("40"), null, null, null), false))
+                GatewayPaymentRefundRequest.builder()
+                        .merchantId(second.getMerchantId())
+                        .buyerReference("buyer")
+                        .amount(new BigDecimal("40"))
+                        .refundBankCompany(null)
+                        .refundAccountNumber(null)
+                        .refundAccountHolder(null)
+                        .build(), false))
                 .isInstanceOf(dev.bum.payment_gateway_service.exception.GatewayPaymentNotFoundException.class);
         String other = new TransactionTemplate(transactions).execute(tx -> payment(second, "SAME-PAYMENT"));
         call("one", "40", false);
         assertThat(service.execute(new AuthenticatedMerchant(second.getMerchantId()), other, "one",
-                new GatewayPaymentRefundRequest(second.getMerchantId(), "buyer", new BigDecimal("40"), null, null, null), false)
+                GatewayPaymentRefundRequest.builder()
+                        .merchantId(second.getMerchantId())
+                        .buyerReference("buyer")
+                        .amount(new BigDecimal("40"))
+                        .refundBankCompany(null)
+                        .refundAccountNumber(null)
+                        .refundAccountHolder(null)
+                        .build(), false)
                 .outcome()).isEqualTo("SUCCEEDED");
         assertThat(used()).isEqualByComparingTo("120");
     }
 
     @Test void cardRefundHasNoCallerSelectedAccountAndCannotStartBeforeApprovalNotificationCompletes() {
         assertThatThrownBy(() -> service.execute(new AuthenticatedMerchant(first.getMerchantId()), paymentId, "one",
-                new GatewayPaymentRefundRequest(first.getMerchantId(), "buyer", new BigDecimal("40"), BankCompany.KB, "1234", "owner"), false))
+                GatewayPaymentRefundRequest.builder()
+                        .merchantId(first.getMerchantId())
+                        .buyerReference("buyer")
+                        .amount(new BigDecimal("40"))
+                        .refundBankCompany(BankCompany.KB)
+                        .refundAccountNumber("1234")
+                        .refundAccountHolder("owner")
+                        .build(), false))
                 .isInstanceOf(IllegalArgumentException.class);
         new TransactionTemplate(transactions).executeWithoutResult(tx -> notifications.findByPaymentPgPaymentId(paymentId).orElseThrow().failed("RETRY"));
         assertThatThrownBy(() -> call("one", "40", false)).isInstanceOf(dev.bum.payment_gateway_service.exception.GatewayPaymentConflictException.class);
@@ -313,7 +341,11 @@ class GatewayCardRefundIntegrationTest {
 
     @Test void financialReceiptFailureRollsBackBothApprovalAndCardBalance() {
         doThrow(new DataIntegrityViolationException("simulated card receipt failure")).when(receipts).saveAndFlush(any());
-        assertThatThrownBy(() -> financial.refund(new CardRefundCommand(paymentId,"one",new BigDecimal("40"))))
+        assertThatThrownBy(() -> financial.refund(CardRefundCommand.builder()
+                .pgPaymentId(paymentId)
+                .refundRequestId("one")
+                .amount(new BigDecimal("40"))
+                .build()))
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThat(used()).isEqualByComparingTo("100");
         assertThat(approvals.findByPgPaymentId(paymentId).orElseThrow().getRefundedAmount()).isZero();
@@ -321,7 +353,11 @@ class GatewayCardRefundIntegrationTest {
     }
 
     @Test void simultaneousFinancialRefundAndWithdrawalConvergeOnOnePermanentResult() throws Exception {
-        CardRefundCommand command = new CardRefundCommand(paymentId,"one",new BigDecimal("40"));
+        CardRefundCommand command = CardRefundCommand.builder()
+                .pgPaymentId(paymentId)
+                .refundRequestId("one")
+                .amount(new BigDecimal("40"))
+                .build();
         ExecutorService pool = Executors.newFixedThreadPool(2);
         CountDownLatch start = new CountDownLatch(1);
         try {

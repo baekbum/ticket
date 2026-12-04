@@ -31,18 +31,18 @@ public class TicketingExplanationDetailsRepository {
 
     public void record(TicketingExplanationEntity explanation, Action action, String actor, String note) {
 
-        historyRepository.save(new TicketingExplanationHistoryEntity(explanation, action, actor, note));
+        historyRepository.save(TicketingExplanationHistoryEntity.record(explanation, action, actor, note));
     }
 
     @Transactional
     public void submit(TicketingExplanationEntity explanation, String body, List<AttachmentFile> attachments) {
 
         TicketingExplanationSubmissionEntity submission = submissionRepository.save(
-                new TicketingExplanationSubmissionEntity(explanation, body)
+                TicketingExplanationSubmissionEntity.submit(explanation, body)
         );
 
         attachmentRepository.saveAll(attachments.stream()
-                .map(file -> new TicketingExplanationAttachmentEntity(submission, file))
+                .map(file -> TicketingExplanationAttachmentEntity.attach(submission, file))
                 .toList());
     }
 
@@ -55,15 +55,15 @@ public class TicketingExplanationDetailsRepository {
     public List<History> history(long caseId) {
 
         return historyRepository.findHistoryByCaseId(caseId).stream()
-                .map(row -> new History(
-                        row.getAction(),
-                        row.getRoundNumber(),
-                        row.getActorId(),
-                        row.getNote(),
-                        row.getDetectionLogId(),
-                        row.getDetectedAt() == null ? null : row.getDetectedAt().atOffset(ZoneOffset.UTC),
-                        row.getCreatedAt().atOffset(ZoneOffset.UTC)
-                ))
+                .map(row -> History.builder()
+                        .action(row.getAction())
+                        .round(row.getRoundNumber())
+                        .actorId(row.getActorId())
+                        .note(row.getNote())
+                        .detectionLogId(row.getDetectionLogId())
+                        .detectedAt(row.getDetectedAt() == null ? null : row.getDetectedAt().atOffset(ZoneOffset.UTC))
+                        .createdAt(row.getCreatedAt().atOffset(ZoneOffset.UTC))
+                        .build())
                 .toList();
     }
 
@@ -79,13 +79,13 @@ public class TicketingExplanationDetailsRepository {
         }
 
         return submissionRepository.findAllByExplanationIdOrderByRoundNumberAsc(caseId).stream()
-                .map(submission -> new Submission(
-                        submission.getId(),
-                        submission.getRoundNumber(),
-                        submission.getBody(),
-                        submission.getSubmittedAt().atOffset(ZoneOffset.UTC),
-                        attachmentsBySubmission.getOrDefault(submission.getId(), List.of())
-                ))
+                .map(submission -> Submission.builder()
+                        .id(submission.getId())
+                        .round(submission.getRoundNumber())
+                        .body(submission.getBody())
+                        .submittedAt(submission.getSubmittedAt().atOffset(ZoneOffset.UTC))
+                        .attachments(attachmentsBySubmission.getOrDefault(submission.getId(), List.of()))
+                        .build())
                 .toList();
     }
 }

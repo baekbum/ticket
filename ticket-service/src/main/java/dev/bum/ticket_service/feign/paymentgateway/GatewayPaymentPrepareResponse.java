@@ -3,9 +3,12 @@ package dev.bum.ticket_service.feign.paymentgateway;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import dev.bum.common.service.ticket.payment.enums.PaymentMethod;
 import dev.bum.common.service.ticket.payment.enums.BankCompany;
+import lombok.Builder;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+@Builder
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record GatewayPaymentPrepareResponse(
         // PG에서 발급한 문자열 거래 식별자.

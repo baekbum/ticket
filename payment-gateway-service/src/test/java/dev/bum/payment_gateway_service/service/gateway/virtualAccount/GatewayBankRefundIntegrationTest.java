@@ -124,7 +124,14 @@ class GatewayBankRefundIntegrationTest {
     }
 
     GatewayBankRefundRequest request(String amount) {
-        return new GatewayBankRefundRequest(first.getMerchantId(), "buyer", new BigDecimal(amount), BankCompany.KB, "1234567890", "환불자");
+        return GatewayBankRefundRequest.builder()
+                .merchantId(first.getMerchantId())
+                .buyerReference("buyer")
+                .amount(new BigDecimal(amount))
+                .refundBankCompany(BankCompany.KB)
+                .refundAccountNumber("1234567890")
+                .refundAccountHolder("환불자")
+                .build();
     }
 
     BankRefundResult call(String key, String amount, boolean withdraw) {
@@ -165,7 +172,14 @@ class GatewayBankRefundIntegrationTest {
     @Test void changedAmountOrDestinationOnTheSameKeyIsRejectedWithoutAnotherBankCall() {
         call("1", "40", false);
         assertThatThrownBy(() -> call("1", "41", false)).isInstanceOf(RuntimeException.class);
-        GatewayBankRefundRequest changed = new GatewayBankRefundRequest(first.getMerchantId(), "buyer", new BigDecimal("40"), BankCompany.KB, "different", "환불자");
+        GatewayBankRefundRequest changed = GatewayBankRefundRequest.builder()
+                .merchantId(first.getMerchantId())
+                .buyerReference("buyer")
+                .amount(new BigDecimal("40"))
+                .refundBankCompany(BankCompany.KB)
+                .refundAccountNumber("different")
+                .refundAccountHolder("환불자")
+                .build();
         assertThatThrownBy(() -> service.execute(new AuthenticatedMerchant(first.getMerchantId()), paymentId, "1", changed, false))
                 .isInstanceOf(RuntimeException.class);
         assertThat(faults.calls.get()).isEqualTo(1);
@@ -221,7 +235,14 @@ class GatewayBankRefundIntegrationTest {
     @Test void differentMerchantsCanReuseRefundIdsAndPaymentNumbersButCannotAccessEachOther() throws Exception {
         String other = new TransactionTemplate(transactions).execute(tx -> payment(second, "SAME-PAYMENT"));
         call("1", "40", false);
-        GatewayBankRefundRequest input = new GatewayBankRefundRequest(second.getMerchantId(), "buyer", new BigDecimal("40"), BankCompany.KB, "1234567890", "환불자");
+        GatewayBankRefundRequest input = GatewayBankRefundRequest.builder()
+                .merchantId(second.getMerchantId())
+                .buyerReference("buyer")
+                .amount(new BigDecimal("40"))
+                .refundBankCompany(BankCompany.KB)
+                .refundAccountNumber("1234567890")
+                .refundAccountHolder("환불자")
+                .build();
         service.execute(new AuthenticatedMerchant(second.getMerchantId()), other, "1", input, false);
         assertThat(refunds.count()).isEqualTo(2);
         assertThatThrownBy(() -> service.execute(new AuthenticatedMerchant(second.getMerchantId()), paymentId, "1", input, false))

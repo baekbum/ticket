@@ -1,7 +1,10 @@
 package dev.bum.common.service.queue.dto;
 
+import lombok.Builder;
+
 import java.time.Instant;
 
+@Builder
 public record QueueEnterResponse(
         // 공연 식별자.
         Long eventId,

@@ -95,7 +95,7 @@ public class TicketingExplanationSanctionService {
         }
 
         if (!sanctions.existsById(id)) {
-            sanctions.save(new TicketingExplanationSanctionEntity(explanation, reservationId, actor));
+            sanctions.save(TicketingExplanationSanctionEntity.request(explanation, reservationId, actor));
         }
     }
 

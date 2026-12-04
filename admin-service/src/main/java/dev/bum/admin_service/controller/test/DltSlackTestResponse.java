@@ -1,7 +1,10 @@
 package dev.bum.admin_service.controller.test;
 
+import lombok.Builder;
+
 import java.time.OffsetDateTime;
 
+@Builder
 public record DltSlackTestResponse(
         // 전송 완료 여부.
         boolean sent,

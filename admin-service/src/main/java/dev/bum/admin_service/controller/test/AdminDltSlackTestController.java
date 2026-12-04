@@ -29,11 +29,11 @@ public class AdminDltSlackTestController {
     @GetMapping("/config")
     public ResponseEntity<DltSlackTestConfigResponse> config() {
 
-        return ResponseEntity.ok(new DltSlackTestConfigResponse(
-                kafkaDltSlackProperties.isEnabled(),
-                StringUtils.hasText(kafkaDltSlackProperties.getWebhookUrl()),
-                kafkaDltSlackProperties.getAdminDlqUrl()
-        ));
+        return ResponseEntity.ok(DltSlackTestConfigResponse.builder()
+                .enabled(kafkaDltSlackProperties.isEnabled())
+                .webhookConfigured(StringUtils.hasText(kafkaDltSlackProperties.getWebhookUrl()))
+                .adminDlqUrl(kafkaDltSlackProperties.getAdminDlqUrl())
+                .build());
     }
 
     @PostMapping("/send")
@@ -58,14 +58,14 @@ public class AdminDltSlackTestController {
             }
         }
 
-        return ResponseEntity.ok(new DltSlackTestResponse(
-                sent,
-                skippedReason,
-                request.originTopic(),
-                request.dltTopic(),
-                kafkaDltSlackProperties.getAdminDlqUrl(),
-                OffsetDateTime.now()
-        ));
+        return ResponseEntity.ok(DltSlackTestResponse.builder()
+                .sent(sent)
+                .skippedReason(skippedReason)
+                .originTopic(request.originTopic())
+                .dltTopic(request.dltTopic())
+                .adminDlqUrl(kafkaDltSlackProperties.getAdminDlqUrl())
+                .requestedAt(OffsetDateTime.now())
+                .build());
     }
 
     private String skippedReason() {

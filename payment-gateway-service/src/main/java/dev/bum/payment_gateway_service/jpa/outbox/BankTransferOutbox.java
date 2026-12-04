@@ -132,7 +132,14 @@ public class BankTransferOutbox {
         attempt++;
         leaseUntil = now.plusSeconds(60);
 
-        return new BankTransferDelivery(outboxId, flow, eventId, pgPaymentId, payload, attempt);
+        return BankTransferDelivery.builder()
+                .outboxId(outboxId)
+                .flow(flow)
+                .eventId(eventId)
+                .pgPaymentId(pgPaymentId)
+                .payload(payload)
+                .attempt(attempt)
+                .build();
     }
 
     // 지연된 이전 워커가 최신 결과를 덮어쓰지 못하게 한다.
