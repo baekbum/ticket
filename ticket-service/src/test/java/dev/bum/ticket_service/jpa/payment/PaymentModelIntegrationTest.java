@@ -284,6 +284,39 @@ class PaymentModelIntegrationTest {
     }
 
     @Test
+    void depositReminderAndGatewayExpirationUseTheCorrectDeadline() {
+        LocalDateTime now = LocalDateTime.of(2026, 8, 20, 12, 0);
+        LocalDateTime gatewayDeadline = now.plusHours(1);
+        LocalDateTime endOfDay = now.toLocalDate().plusDays(1).atStartOfDay();
+
+        Payment legacy = payment("reminder-legacy");
+        legacy.switchToBankTransfer();
+        legacy.waitDeposit(BankCompany.KB.getBankName(), "1111-123451", now.plusHours(2));
+
+        Payment gateway = payment("reminder-gateway");
+        gateway.switchToBankTransfer();
+        gateway.planGatewayAccount(BankCompany.KB, gatewayDeadline);
+        gateway.waitDeposit(BankCompany.KB.getBankName(), "1111-123452", now.minusHours(1));
+
+        Payment boundary = payment("reminder-boundary");
+        boundary.switchToBankTransfer();
+        boundary.waitDeposit(BankCompany.KB.getBankName(), "1111-123453", endOfDay);
+        payments.saveAllAndFlush(List.of(legacy, gateway, boundary));
+
+        assertThat(payments.findDepositReminderCandidateIds(0L, PaymentMethod.BANK_TRANSFER,
+                PaymentStatus.WAITING_DEPOSIT, now, endOfDay, PageRequest.of(0, 100)))
+                .containsExactly(legacy.getPaymentId(), gateway.getPaymentId());
+        assertThat(payments.findDepositReminderCandidateIds(legacy.getPaymentId(), PaymentMethod.BANK_TRANSFER,
+                PaymentStatus.WAITING_DEPOSIT, now, endOfDay, PageRequest.of(0, 1)))
+                .containsExactly(gateway.getPaymentId());
+        assertThat(payments.findGatewayExpirationCandidateIds(now, 0L, PaymentMethod.BANK_TRANSFER,
+                List.of(PaymentStatus.WAITING_DEPOSIT), PageRequest.of(0, 100))).isEmpty();
+        assertThat(payments.findGatewayExpirationCandidateIds(gatewayDeadline, 0L, PaymentMethod.BANK_TRANSFER,
+                List.of(PaymentStatus.WAITING_DEPOSIT), PageRequest.of(0, 100)))
+                .containsExactly(gateway.getPaymentId());
+    }
+
+    @Test
     void completedRefundAllowsNextPartialRefund() {
         Payment payment = payments.saveAndFlush(payment("next-partial-refund"));
         PaymentRefundProcess first = processes.saveAndFlush(PaymentRefundProcess.create(

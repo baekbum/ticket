@@ -7,7 +7,7 @@ import dev.bum.ticket_service.jpa.notification.InAppNotification;
 import dev.bum.ticket_service.jpa.notification.InAppNotificationRead;
 import dev.bum.ticket_service.jpa.notification.InAppNotificationReadRepository;
 import dev.bum.ticket_service.jpa.notification.InAppNotificationRepository;
-import dev.bum.ticket_service.jpa.notification.InAppNotificationRepository.VisibleNotification;
+import dev.bum.ticket_service.jpa.notification.VisibleNotification;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -65,14 +65,14 @@ public class MyNotificationService {
 
     private InAppNotificationResponse toResponse(VisibleNotification notification) {
         return InAppNotificationResponse.builder()
-                .notificationId(notification.getNotificationId())
-                .type(notification.getType())
-                .explanationId(notification.getExplanationId())
-                .requestRound(notification.getRequestRound())
-                .title(notification.getTitle())
-                .messagePreview(notification.getMessagePreview())
-                .requestedAt(notification.getRequestedAt())
-                .readAt(notification.getReadAt())
+                .notificationId(notification.notificationId())
+                .type(notification.type())
+                .explanationId(notification.explanationId())
+                .requestRound(notification.requestRound())
+                .title(notification.title())
+                .messagePreview(notification.messagePreview())
+                .requestedAt(notification.requestedAt())
+                .readAt(notification.readAt())
                 .build();
     }
 
