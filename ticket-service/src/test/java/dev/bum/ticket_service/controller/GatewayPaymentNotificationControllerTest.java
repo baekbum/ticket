@@ -19,6 +19,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.*;
 
 import java.math.BigDecimal;
@@ -51,9 +52,12 @@ class GatewayPaymentNotificationControllerTest {
     void bankDepositUsesTheLocalOwnerAwareIdempotentFlowAndReturnsTheCommonAcknowledgement() throws Exception {
         when(payments.completeVirtualAccountDepositFromGateway(any(), eq("buyer"))).thenReturn(payment(PaymentStatus.PAID));
         BankDepositNotification event = event();
+        BankDepositNotificationResponse expected = BankDepositNotificationResponse.of(
+                event, BankDepositNotificationResponse.Outcome.APPLIED);
         byte[] result = send(json.valueToTree(event), "test-pg-inbound").andExpect(status().isOk())
                 .andExpect(jsonPath("$.outcome").value("APPLIED"))
                 .andExpect(jsonPath("$.pgPaymentId").value(pgId)).andExpect(jsonPath("$.payment").doesNotExist())
+                .andExpect(content().json(json.writeValueAsString(expected), JsonCompareMode.STRICT))
                 .andReturn().getResponse().getContentAsByteArray();
         assertThat(json.readValue(result, BankDepositNotificationResponse.class).matches(event)).isTrue();
         verify(payments).completeVirtualAccountDepositFromGateway(argThat(request -> request.getPaymentNo().equals("PAY-1")
@@ -99,8 +103,11 @@ class GatewayPaymentNotificationControllerTest {
                 .maskedCardNumber("4111-****-****-1111")
                 .approvedAt(LocalDateTime.of(2026, 11, 9, 12, 0))
                 .build();
+        CardPaymentNotificationResponse expected = CardPaymentNotificationResponse.of(
+                card, CardPaymentNotificationResponse.Outcome.ACCEPTED);
         send(json.valueToTree(card), "test-pg-inbound").andExpect(status().isOk())
-                .andExpect(jsonPath("$.outcome").value("ACCEPTED"));
+                .andExpect(jsonPath("$.outcome").value("ACCEPTED"))
+                .andExpect(content().json(json.writeValueAsString(expected), JsonCompareMode.STRICT));
         verify(payments, never()).completeVirtualAccountDepositFromGateway(any(), anyString());
     }
 

@@ -29,7 +29,7 @@ public record CardPaymentNotificationResponse(
 
         // 단순 HTTP 수신 확인과 구분한 업무 수락 또는 확정 거절.
         Outcome outcome
-) {
+) implements GatewayPaymentNotificationResponse {
 
     // 모든 가맹점이 동일하게 반환하는 업무 처리 결과.
     public enum Outcome {

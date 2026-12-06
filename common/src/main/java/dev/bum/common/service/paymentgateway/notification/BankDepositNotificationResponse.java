@@ -29,7 +29,7 @@ public record BankDepositNotificationResponse(
 
         // 업무 반영 결과. 예매 취소는 실제 자금 반환을 뜻하지 않는다.
         Outcome outcome
-) {
+) implements GatewayPaymentNotificationResponse {
 
     public enum Outcome {
         APPLIED,
