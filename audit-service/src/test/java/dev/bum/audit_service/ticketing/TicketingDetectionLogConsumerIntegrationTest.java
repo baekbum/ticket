@@ -5,6 +5,7 @@ import dev.bum.audit_service.ticketing.detection.jpa.TicketingDetectionLogJpaRep
 import dev.bum.audit_service.ticketing.detection.service.TicketingDetectionLogPersistenceService;
 import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationEntity;
 import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationRepository;
+import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationSanctionRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
@@ -231,6 +232,7 @@ class TicketingDetectionLogConsumerIntegrationTest {
     @Autowired TicketingDetectionLogPersistenceService persistenceService;
     @Autowired TicketingExplanationService explanations;
     @Autowired TicketingExplanationSanctionService sanctions;
+    @Autowired TicketingExplanationSanctionRepository sanctionRepository;
     @Autowired TicketingExplanationCancellationTargetService cancellationTargets;
 
     @Test
@@ -588,6 +590,34 @@ class TicketingDetectionLogConsumerIntegrationTest {
         assertThat(previous.suspensionFailure()).isEqualTo("이전 계정 정지 실패");
         assertThat(previous.suspensionRequestedAt()).isNull();
         assertThat(SANCTION_CALLS).doesNotContain("cancel:405");
+    }
+
+    @Test
+    void concurrentSanctionRequestReturnsConflictWhileTheRowIsLocked() throws Exception {
+
+        String owner = UUID.randomUUID().toString();
+        String token = "Bearer admin-token";
+        long id = rejectedExplanation(owner);
+        long reservationId = 406L;
+        reservation(reservationId, 101L, owner, "PENDING_PAYMENT");
+        cancellationTargets.select(id, "admin", new SelectCancellationTarget(reservationId, null), token);
+        TicketingExplanationSanction.CancelReservation cancellation =
+                new TicketingExplanationSanction.CancelReservation(reservationId, null);
+        sanctions.cancelReservation(id, "admin", cancellation, token);
+
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            new TransactionTemplate(transactionManager).executeWithoutResult(ignored -> {
+                sanctionRepository.findLockedByCaseId(id).orElseThrow();
+
+                Future<?> contender = executor.submit(() ->
+                        assertThatThrownBy(() -> sanctions.cancelReservation(id, "other-admin", cancellation, token))
+                                .isInstanceOfSatisfying(ResponseStatusException.class, failure -> {
+                                    assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+                                    assertThat(failure.getReason()).contains("다른 관리자가 제재를 실행 중");
+                                }));
+                assertThat(contender).succeedsWithin(Duration.ofSeconds(5));
+            });
+        }
     }
 
     private long rejectedExplanation(String owner) throws Exception {

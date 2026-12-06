@@ -63,7 +63,7 @@ public class ReservationRefundCommandService {
     // 최초 수수료 계산 시각을 고정한다.
     private final Clock clock;
 
-    // native NOWAIT 조회 직전 이후의 최신 행 상태를 보장한다.
+    // NOWAIT 잠금을 얻은 후 영속성 컨텍스트의 예매 상태를 갱신한다.
     private final EntityManager entityManager;
 
     // 요청자가 선택할 수 없는 서버의 가맹점 코드.
