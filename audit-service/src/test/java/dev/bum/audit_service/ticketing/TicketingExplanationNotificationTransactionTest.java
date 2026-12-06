@@ -99,6 +99,10 @@ class TicketingExplanationNotificationTransactionTest {
 
         long explanationId = service.openFromDetection(logId, "admin", null).id();
         assertThat(service.openFromDetection(logId, "admin", null).id()).isEqualTo(explanationId);
+        assertThat(service.list(3L, " iu ", null, 0, 1).getContent())
+                .singleElement().satisfies(item -> assertThat(item.id()).isEqualTo(explanationId));
+        assertThat(service.listMine("iu", 1, 1).getPage().getTotalElements()).isEqualTo(1);
+        assertThat(service.listMine("other", 0, 1).getContent()).isEmpty();
         assertThat(history.count()).isEqualTo(1L);
         assertThat(outbox.findAll()).hasSize(1);
         InAppNotificationEvent event = mapper.readValue(outbox.findAll().getFirst().getPayload(), InAppNotificationEvent.class);

@@ -9,13 +9,11 @@ import dev.bum.ticket_service.jpa.seat.cache.SeatCacheSyncFailureJpaRepository;
 import dev.bum.ticket_service.jpa.seat.cache.SeatCacheSyncFailureStatus;
 import dev.bum.ticket_service.jpa.seat.Seat;
 import dev.bum.ticket_service.jpa.seat.SeatJpaRepository;
-import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
@@ -25,7 +23,6 @@ import org.springframework.util.StringUtils;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -99,7 +96,7 @@ public class SeatCacheSyncFailureService {
                 normalizeSize(normalizedCond.getSize()),
                 Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id"))
         );
-        Page<SeatCacheSyncFailure> page = repository.findAll(specificationOf(normalizedCond), pageable);
+        Page<SeatCacheSyncFailure> page = repository.selectByCond(normalizedCond, pageable);
         List<SeatCacheSyncFailureResponse> content = page.getContent()
                 .stream()
                 .map(this::responseOf)
@@ -224,30 +221,6 @@ public class SeatCacheSyncFailureService {
         int runningMinutes = seat.getEvent().getRunningMinutes() == null ? 0 : seat.getEvent().getRunningMinutes();
         Duration ttl = Duration.between(LocalDateTime.now(), seat.getEvent().getEventDateTime().plusMinutes(runningMinutes));
         return ttl.isPositive() ? ttl : Duration.ofMinutes(1);
-    }
-
-    /**
-     * 검색 요청을 JPA 조회 조건으로 변환한다.
-     */
-    private Specification<SeatCacheSyncFailure> specificationOf(SeatCacheSyncFailureCondRequest cond) {
-
-        return (root, query, criteriaBuilder) -> {
-            List<Predicate> predicates = new ArrayList<>();
-
-            if (StringUtils.hasText(cond.getOperation())) {
-                predicates.add(criteriaBuilder.equal(root.get("operation"), cond.getOperation()));
-            }
-
-            if (StringUtils.hasText(cond.getKeyPrefix())) {
-                predicates.add(criteriaBuilder.equal(root.get("keyPrefix"), cond.getKeyPrefix()));
-            }
-
-            if (StringUtils.hasText(cond.getStatus())) {
-                predicates.add(criteriaBuilder.equal(root.get("status"), SeatCacheSyncFailureStatus.valueOf(cond.getStatus())));
-            }
-
-            return criteriaBuilder.and(predicates.toArray(new Predicate[0]));
-        };
     }
 
     /**

@@ -6,9 +6,7 @@ import dev.bum.admin_service.kafka.dlq.support.DlqRecordCodec;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.bum.admin_service.config.KafkaDlqProperties;
 import org.junit.jupiter.api.Test;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
@@ -42,7 +40,8 @@ class KafkaDlqQueryServiceTest {
 
     @Test
     void listUsesDbAndDoesNotQueryHistoryPerMessage() {
-        when(repository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(message())));
+        when(repository.selectByCond(eq("user-event.DLT"), isNull(), isNull(), isNull(), any(Pageable.class)))
+                .thenReturn(List.of(message()));
         var result = service.messages("user-event.DLT", null, null, 20);
         assertThat(result).hasSize(1);
         assertThat(result.getFirst().getProcessingStatus()).isEqualTo("PENDING");

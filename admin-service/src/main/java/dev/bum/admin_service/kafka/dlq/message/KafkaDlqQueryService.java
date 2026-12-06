@@ -8,7 +8,6 @@ import dev.bum.admin_service.kafka.dlq.history.DlqMessageHandleHistoryJpaReposit
 import dev.bum.admin_service.kafka.dlq.support.DlqRecordCodec;
 
 import dev.bum.admin_service.config.KafkaDlqProperties;
-import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -19,7 +18,6 @@ import org.springframework.util.StringUtils;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -80,18 +78,7 @@ public class KafkaDlqQueryService {
         Sort sort = fromOffset == null ? Sort.by(Sort.Direction.DESC, "recordTimestamp", "id")
                 : Sort.by("messageOffset");
 
-        return repository.findAll((root, query, cb) -> {
-            List<Predicate> predicates = new ArrayList<>();
-            predicates.add(cb.equal(root.get("dltTopic"), dltTopic));
-
-            if (partition != null) predicates.add(cb.equal(root.get("partitionNo"), partition));
-
-            if (fromOffset != null) predicates.add(cb.greaterThanOrEqualTo(root.get("messageOffset"), fromOffset));
-
-            if (status != null) predicates.add(cb.equal(root.get("status"), status));
-
-            return cb.and(predicates.toArray(new Predicate[0]));
-        }, PageRequest.of(page == null ? 0 : Math.max(0, page), size == null || size <= 0 ? 20 : Math.min(size, 100), sort))
+        return repository.selectByCond(dltTopic, partition, fromOffset, status, PageRequest.of(page == null ? 0 : Math.max(0, page), size == null || size <= 0 ? 20 : Math.min(size, 100), sort))
                 .stream().map(this::summaryOf).toList();
     }
 

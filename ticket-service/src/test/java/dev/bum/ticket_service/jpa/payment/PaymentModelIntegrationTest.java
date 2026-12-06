@@ -4,6 +4,9 @@ import dev.bum.ticket_service.service.checkout.payment.virtualAccount.VirtualAcc
 
 import dev.bum.common.service.ticket.coupon.coupon.enums.DiscountType;
 import dev.bum.common.service.ticket.event.event.enums.EventStatus;
+import dev.bum.common.feign.dto.CustomPageResponse;
+import dev.bum.common.service.ticket.payment.dto.PaymentRefundProcessCondRequest;
+import dev.bum.common.service.ticket.payment.dto.PaymentRefundProcessResponse;
 import dev.bum.common.service.ticket.payment.dto.RefundAccountRequest;
 import dev.bum.common.service.ticket.payment.dto.VirtualAccountDepositCompleteRequest;
 import dev.bum.common.service.ticket.payment.enums.*;
@@ -384,6 +387,32 @@ class PaymentModelIntegrationTest {
                 .contains(id);
         assertThat(refundHistories.existsByPaymentRefundProcessAndEventType(loaded, PaymentRefundHistoryType.LOCAL_APPLIED))
                 .isFalse();
+    }
+
+    @Test
+    void refundSearchCombinesReservationPaymentAndStatusAndCountsAnEmptyPage() {
+        Payment payment = payments.saveAndFlush(payment("refund-search"));
+        PaymentRefundProcess process = processes.saveAndFlush(PaymentRefundProcess.create(
+                payment, payment.getReservation().getTickets(), 5000, 1000, false, null));
+        Long processId = process.getPaymentRefundProcessId();
+        PaymentRefundProcessCondRequest criteria = PaymentRefundProcessCondRequest.builder()
+                .reservationId(payment.getReservation().getReservationId())
+                .paymentNo(payment.getPaymentNo())
+                .method(payment.getMethod())
+                .statuses(List.of(PaymentRefundProcessStatus.REQUESTED.name()))
+                .size(1)
+                .build();
+        entityManager.clear();
+
+        CustomPageResponse<PaymentRefundProcessResponse> first = processService.selectByCond(criteria);
+        assertThat(first.getContent()).extracting(PaymentRefundProcessResponse::getPaymentRefundProcessId)
+                .containsExactly(processId);
+        assertThat(first.getPage().getTotalElements()).isEqualTo(1);
+
+        criteria.setPage(1);
+        CustomPageResponse<PaymentRefundProcessResponse> empty = processService.selectByCond(criteria);
+        assertThat(empty.getContent()).isEmpty();
+        assertThat(empty.getPage().getTotalElements()).isEqualTo(1);
     }
 
     @Test

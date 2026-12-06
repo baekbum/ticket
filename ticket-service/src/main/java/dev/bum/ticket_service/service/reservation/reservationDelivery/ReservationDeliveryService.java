@@ -12,15 +12,11 @@ import dev.bum.ticket_service.jpa.reservation.reservation.ReservationRepository;
 import dev.bum.ticket_service.jpa.reservation.reservationDelivery.ReservationDelivery;
 import dev.bum.ticket_service.jpa.reservation.reservationDelivery.ReservationDeliveryJpaRepository;
 
-import jakarta.persistence.criteria.JoinType;
-import jakarta.persistence.criteria.Predicate;
-
 import lombok.RequiredArgsConstructor;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -62,7 +58,7 @@ public class ReservationDeliveryService {
         );
 
         Page<ReservationDeliveryResponse> page = reservationDeliveryJpaRepository
-                .findAll(makeSpec(cond), pageable)
+                .selectByCond(cond, pageable)
                 .map(ReservationDelivery::toResponse);
 
         return CustomPageResponse.of(
@@ -224,33 +220,6 @@ public class ReservationDeliveryService {
         if (!StringUtils.hasText(currentUserId) || !currentUserId.equals(reservation.getUserId())) {
             throw new AccessDeniedException("본인 예약의 배송 정보만 처리할 수 있습니다.");
         }
-    }
-
-    /**
-     * 배송 검색 조건을 JPA Specification으로 변환한다.
-     */
-    private Specification<ReservationDelivery> makeSpec(ReservationDeliveryCondRequest cond) {
-
-        return (root, query, cb) -> {
-            List<Predicate> predicates = new ArrayList<>();
-            if (query.getResultType() != Long.class && query.getResultType() != long.class) {
-                root.fetch("reservation", JoinType.LEFT);
-            }
-
-            if (cond.getReservationId() != null && cond.getReservationId() > 0) {
-                predicates.add(cb.equal(root.get("reservation").get("reservationId"), cond.getReservationId()));
-            }
-
-            if (StringUtils.hasText(cond.getUserId())) {
-                predicates.add(cb.like(root.get("reservation").get("userId"), "%" + cond.getUserId() + "%"));
-            }
-
-            if (cond.getStatus() != null) {
-                predicates.add(cb.equal(root.get("status"), cond.getStatus()));
-            }
-
-            return cb.and(predicates.toArray(new Predicate[0]));
-        };
     }
 
     /**

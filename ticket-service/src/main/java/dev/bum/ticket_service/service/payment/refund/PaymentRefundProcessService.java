@@ -31,9 +31,6 @@ import dev.bum.ticket_service.service.reservation.reservation.CancellationTicket
 import dev.bum.ticket_service.service.seat.SeatCacheService;
 import dev.bum.ticket_service.service.ticket.TicketPurchaseCountService;
 
-import jakarta.persistence.criteria.JoinType;
-import jakarta.persistence.criteria.Predicate;
-
 import lombok.Builder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -43,7 +40,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -101,7 +97,7 @@ public class PaymentRefundProcessService {
         );
 
         Page<PaymentRefundProcessResponse> page = paymentRefundProcessJpaRepository
-                .findAll(makeSpec(normalizedCond), pageable)
+                .selectByCond(normalizedCond, pageable)
                 .map(PaymentRefundProcess::toResponse);
 
         return CustomPageResponse.of(
@@ -437,71 +433,6 @@ public class PaymentRefundProcessService {
                 discount.getUserCoupon().restore(LocalDateTime.now());
             }
         }
-    }
-
-    /**
-     * 검색 조건을 JPA 조회 조건으로 구성한다.
-     */
-    private Specification<PaymentRefundProcess> makeSpec(PaymentRefundProcessCondRequest cond) {
-
-        return (root, query, cb) -> {
-            List<Predicate> predicates = new ArrayList<>();
-            if (query.getResultType() != Long.class && query.getResultType() != long.class) {
-                root.fetch("refund", JoinType.LEFT)
-                        .fetch("payment", JoinType.LEFT)
-                        .fetch("reservation", JoinType.LEFT);
-            }
-
-            if (cond.getPaymentRefundProcessId() != null && cond.getPaymentRefundProcessId() > 0) {
-                predicates.add(
-                        cb.equal(
-                                root.get("paymentRefundProcessId"),
-                                cond.getPaymentRefundProcessId()));
-            }
-
-            if (cond.getReservationId() != null && cond.getReservationId() > 0) {
-                predicates.add(
-                        cb.equal(
-                                root.get("refund")
-                                        .get("payment")
-                                        .get("reservation")
-                                        .get("reservationId"),
-                                cond.getReservationId()));
-            }
-
-            if (cond.getPaymentId() != null && cond.getPaymentId() > 0) {
-                predicates.add(
-                        cb.equal(
-                                root.get("refund").get("payment").get("paymentId"),
-                                cond.getPaymentId()));
-            }
-
-            if (StringUtils.hasText(cond.getPaymentNo())) {
-                predicates.add(
-                        cb.like(
-                                root.get("refund").get("payment").get("paymentNo"),
-                                "%" + cond.getPaymentNo() + "%"));
-            }
-
-            if (cond.getMethod() != null) {
-                predicates.add(
-                        cb.equal(
-                                root.get("refund").get("payment").get("method"), cond.getMethod()));
-            }
-
-            if (StringUtils.hasText(cond.getStatus())) {
-                predicates.add(
-                        cb.equal(
-                                root.get("status"),
-                                PaymentRefundProcessStatus.valueOf(cond.getStatus())));
-            } else if (cond.getStatuses() != null && !cond.getStatuses().isEmpty()) {
-                predicates.add(root.get("status").in(cond.getStatuses().stream()
-                        .map(PaymentRefundProcessStatus::valueOf)
-                        .toList()));
-            }
-
-            return cb.and(predicates.toArray(new Predicate[0]));
-        };
     }
 
     /**
