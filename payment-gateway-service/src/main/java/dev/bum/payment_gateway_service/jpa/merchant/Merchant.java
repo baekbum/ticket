@@ -6,11 +6,14 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.SourceType;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
 
 @Entity
+@DynamicUpdate
 @Table(name = "merchants", uniqueConstraints =
         @UniqueConstraint(name = "uk_merchants_credential_hash", columnNames = "credential_hash"))
 @Getter
@@ -51,7 +54,7 @@ public class Merchant {
     private LocalDateTime createdAt;
 
     // 마지막 수정 시각.
-    @UpdateTimestamp
+    @UpdateTimestamp(source = SourceType.DB)
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
