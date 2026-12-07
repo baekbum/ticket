@@ -51,13 +51,3 @@ dependencies {
 tasks.named('test') {
 	useJUnitPlatform()
 }
-
-def querydslDir = 'src/main/generated'
-
-tasks.named('compileJava', JavaCompile) {
-	options.getGeneratedSourceOutputDirectory().set(file(querydslDir))
-}
-
-clean {
-	delete file(querydslDir)
-}

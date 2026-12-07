@@ -62,16 +62,6 @@ tasks.named('test') {
 	useJUnitPlatform()
 }
 
-def querydslDir = 'src/main/generated'
-
-tasks.named('compileJava', JavaCompile) {
-	options.getGeneratedSourceOutputDirectory().set(file(querydslDir))
-}
-
 tasks.withType(JavaCompile).configureEach {
 	options.compilerArgs.add("-parameters")
-}
-
-clean {
-	delete file(querydslDir)
 }
