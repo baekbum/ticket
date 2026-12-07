@@ -10,6 +10,7 @@ import jakarta.persistence.EntityManager;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.support.Querydsl;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 class DummyVirtualAccountQueryRepositoryImpl implements DummyVirtualAccountQueryRepository {
@@ -40,6 +41,25 @@ class DummyVirtualAccountQueryRepositoryImpl implements DummyVirtualAccountQuery
                                 .notExists()
                 )
                 .orderBy(account.depositedAt.asc(), account.pgPaymentId.asc());
+
+        return querydsl.applyPagination(pageable, query).fetch();
+    }
+
+    @Override
+    public List<String> findLinkedExpirationCandidates(
+            LocalDateTime now, String afterId, VirtualAccountPaymentStatus status, Pageable pageable
+    ) {
+
+        JPAQuery<String> query = queryFactory
+                .select(account.pgPaymentId)
+                .from(account)
+                .where(
+                        account.pgPaymentId.isNotNull(),
+                        account.pgPaymentId.gt(afterId),
+                        account.status.eq(status),
+                        account.expiresAt.lt(now)
+                )
+                .orderBy(account.pgPaymentId.asc());
 
         return querydsl.applyPagination(pageable, query).fetch();
     }

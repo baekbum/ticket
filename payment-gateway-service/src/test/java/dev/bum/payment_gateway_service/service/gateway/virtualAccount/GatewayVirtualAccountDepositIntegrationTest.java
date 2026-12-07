@@ -35,6 +35,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.*;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -806,13 +807,27 @@ class GatewayVirtualAccountDepositIntegrationTest {
 
     @Test void theBankSchedulerAlsoSelectsLinkedAccountsButNeverPaidAccounts() throws Exception {
         String expired = issue("merchant-a", "SCHEDULER-EXPIRE");
+        String anotherExpired = issue("merchant-a", "SCHEDULER-EXPIRE-SECOND");
         String paid = issue("merchant-a", "SCHEDULER-PAID");
         bank.deposit(request(paid));
+        VirtualAccountPaymentStatus waiting = VirtualAccountPaymentStatus.WAITING_DEPOSIT;
+        PageRequest oneCandidate = PageRequest.of(0, 1);
+        List<String> expected = List.of(expired, anotherExpired).stream().sorted().toList();
+        assertThat(accounts.findLinkedExpirationCandidates(deadline, "", waiting, oneCandidate)).isEmpty();
+        assertThat(accounts.findLinkedExpirationCandidates(deadline.plusSeconds(1), "", waiting, oneCandidate))
+                .containsExactly(expected.getFirst());
+        assertThat(accounts.findLinkedExpirationCandidates(
+                deadline.plusSeconds(1), expected.getFirst(), waiting, oneCandidate))
+                .containsExactly(expected.getLast());
+        assertThat(accounts.findLinkedExpirationCandidates(
+                deadline.plusSeconds(1), expected.getLast(), waiting, oneCandidate)).isEmpty();
+
         LocalDateTime past = LocalDateTime.now(java.time.ZoneId.of("Asia/Seoul")).minusMinutes(1).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         jdbc.update("update dummy_virtual_accounts set expires_at = ?", past);
         jdbc.update("update gateway_payments set expires_at = ?", past);
         expirationScheduler.expireWaitingAccounts(); expirationDispatcher.retryPending();
         assertThat(accounts.findByPgPaymentId(expired).orElseThrow().getStatus()).isEqualTo(VirtualAccountPaymentStatus.EXPIRED);
+        assertThat(accounts.findByPgPaymentId(anotherExpired).orElseThrow().getStatus()).isEqualTo(VirtualAccountPaymentStatus.EXPIRED);
         assertThat(payments.findById(expired).orElseThrow().getStatus()).isEqualTo(GatewayPaymentStatus.EXPIRED);
         assertThat(accounts.findByPgPaymentId(paid).orElseThrow().getStatus()).isEqualTo(VirtualAccountPaymentStatus.DEPOSITED);
     }
