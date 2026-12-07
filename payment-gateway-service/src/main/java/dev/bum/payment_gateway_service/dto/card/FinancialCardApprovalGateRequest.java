@@ -1,9 +1,12 @@
 package dev.bum.payment_gateway_service.dto.card;
 
 import jakarta.validation.constraints.*;
+import lombok.Builder;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+@Builder
 public record FinancialCardApprovalGateRequest(
         // 금융 승인과 차단을 직렬화하는 원거래 키.
         @NotBlank String pgPaymentId,

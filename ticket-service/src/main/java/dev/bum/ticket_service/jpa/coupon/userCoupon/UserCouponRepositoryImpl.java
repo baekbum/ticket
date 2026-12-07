@@ -135,12 +135,6 @@ public class UserCouponRepositoryImpl implements UserCouponRepository {
     }
 
     @Override
-    public UserCoupon update(UserCoupon userCoupon) {
-
-        return jpaRepository.saveAndFlush(userCoupon);
-    }
-
-    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void lockForUpdate(UserCoupon userCoupon) {
 

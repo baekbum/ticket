@@ -80,18 +80,16 @@ class CouponServiceTest {
                 .discountValue(15000)
                 .build();
 
-        given(couponRepository.selectById(1L)).willReturn(coupon);
+        given(couponRepository.selectByIdForUpdate(1L)).willReturn(coupon);
         given(couponRepository.existsByCodeExceptId("SUMMER15", 1L)).willReturn(false);
-        given(couponRepository.update(coupon)).willReturn(coupon);
 
         CouponResponse response = couponService.update(1L, request);
 
         assertThat(response.getName()).isEqualTo("Updated Coupon");
         assertThat(response.getCode()).isEqualTo("SUMMER15");
         assertThat(response.getDiscountValue()).isEqualTo(15000);
-        then(couponRepository).should().selectById(1L);
+        then(couponRepository).should().selectByIdForUpdate(1L);
         then(couponRepository).should().existsByCodeExceptId("SUMMER15", 1L);
-        then(couponRepository).should().update(coupon);
     }
 
     @Test

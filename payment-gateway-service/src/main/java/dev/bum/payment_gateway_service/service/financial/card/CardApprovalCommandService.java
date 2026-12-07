@@ -36,8 +36,12 @@ public class CardApprovalCommandService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public FinancialCardApprovalResponse approve(FinancialCardApproveRequest request) {
 
-        CardApprovalGate gate = gates.lock(new FinancialCardApprovalGateRequest(request.pgPaymentId(),
-                request.buyerReference(), request.amount(), request.expiresAt()));
+        CardApprovalGate gate = gates.lock(FinancialCardApprovalGateRequest.builder()
+                .pgPaymentId(request.pgPaymentId())
+                .buyerReference(request.buyerReference())
+                .amount(request.amount())
+                .expiresAt(request.expiresAt())
+                .build());
 
         Optional<DummyCardPaymentHistory> existing = approvals.findByPgPaymentId(request.pgPaymentId());
 

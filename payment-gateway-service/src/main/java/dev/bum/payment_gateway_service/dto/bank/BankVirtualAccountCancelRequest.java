@@ -3,9 +3,12 @@ package dev.bum.payment_gateway_service.dto.bank;
 import dev.bum.common.service.ticket.payment.enums.BankCompany;
 import jakarta.validation.constraints.*;
 
+import lombok.Builder;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 
+@Builder
 public record BankVirtualAccountCancelRequest(
         // 은행 계좌에 불변으로 연결된 PG 원거래.
         @NotBlank @Size(max = 44) String pgPaymentId,

@@ -51,7 +51,7 @@ public class TicketingExplanationAttachmentEntity {
     private byte[] content;
 
     // 검증된 첨부파일을 제출과 연결한다.
-    public TicketingExplanationAttachmentEntity(
+    private TicketingExplanationAttachmentEntity(
             TicketingExplanationSubmissionEntity submission,
             AttachmentFile file
     ) {
@@ -62,5 +62,14 @@ public class TicketingExplanationAttachmentEntity {
         contentType = file.contentType();
         content = file.content();
         sizeBytes = content.length;
+    }
+
+    // 제출 내역에 첨부 파일을 연결한다.
+    public static TicketingExplanationAttachmentEntity attach(
+            TicketingExplanationSubmissionEntity submission,
+            AttachmentFile file
+    ) {
+
+        return new TicketingExplanationAttachmentEntity(submission, file);
     }
 }

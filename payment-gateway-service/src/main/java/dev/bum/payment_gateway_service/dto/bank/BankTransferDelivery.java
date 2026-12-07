@@ -2,8 +2,11 @@ package dev.bum.payment_gateway_service.dto.bank;
 
 import dev.bum.payment_gateway_service.jpa.outbox.BankTransferOutbox;
 
+import lombok.Builder;
+
 import java.util.Map;
 
+@Builder
 public record BankTransferDelivery(
         // 전달 행의 식별자.
         Long outboxId,

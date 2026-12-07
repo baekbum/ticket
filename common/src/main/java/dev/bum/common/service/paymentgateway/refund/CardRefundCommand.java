@@ -2,12 +2,15 @@ package dev.bum.common.service.paymentgateway.refund;
 
 import jakarta.validation.constraints.*;
 
+import lombok.Builder;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.security.*;
 import java.util.HexFormat;
 
+@Builder
 public record CardRefundCommand(
         // 카드 원승인의 PG 연결 키.
         @NotBlank @Size(max = 44) String pgPaymentId,

@@ -130,10 +130,38 @@ class GatewayPaymentMethodChangeIntegrationTest {
     }
 
     AuthenticatedMerchant principal() { return new AuthenticatedMerchant(merchantId); }
-    GatewayCardMethodChangeRequest request() { return new GatewayCardMethodChangeRequest(merchantId,"buyer",new BigDecimal("100"),BankCompany.KB,bankDeadline); }
-    FinancialCardApproveRequest cardRequest() { return new FinancialCardApproveRequest(id,"buyer",CardCompany.SHINHAN,"4111111111111111","123","password",new BigDecimal("100"),cardDeadline); }
-    GatewayCardApprovalRequest pgCardRequest() { return new GatewayCardApprovalRequest(merchantId,"buyer",CardCompany.SHINHAN,"4111111111111111","123","password",new BigDecimal("100")); }
-    FinancialCardApprovalGateRequest closeRequest() { return new FinancialCardApprovalGateRequest(id,"buyer",new BigDecimal("100"),cardDeadline); }
+    GatewayCardMethodChangeRequest request() { return GatewayCardMethodChangeRequest.builder()
+            .merchantId(merchantId)
+            .buyerReference("buyer")
+            .amount(new BigDecimal("100"))
+            .bankCompany(BankCompany.KB)
+            .expiresAt(bankDeadline)
+            .build(); }
+    FinancialCardApproveRequest cardRequest() { return FinancialCardApproveRequest.builder()
+            .pgPaymentId(id)
+            .buyerReference("buyer")
+            .cardCompany(CardCompany.SHINHAN)
+            .cardNumber("4111111111111111")
+            .cvc("123")
+            .cardPassword("password")
+            .amount(new BigDecimal("100"))
+            .expiresAt(cardDeadline)
+            .build(); }
+    GatewayCardApprovalRequest pgCardRequest() { return GatewayCardApprovalRequest.builder()
+            .merchantId(merchantId)
+            .buyerReference("buyer")
+            .cardCompany(CardCompany.SHINHAN)
+            .cardNumber("4111111111111111")
+            .cvc("123")
+            .cardPassword("password")
+            .amount(new BigDecimal("100"))
+            .build(); }
+    FinancialCardApprovalGateRequest closeRequest() { return FinancialCardApprovalGateRequest.builder()
+            .pgPaymentId(id)
+            .buyerReference("buyer")
+            .amount(new BigDecimal("100"))
+            .expiresAt(cardDeadline)
+            .build(); }
     BigDecimal used() { return cards.findById(cardId).orElseThrow().getCurrentMonthUsedAmount(); }
 
     @Test void unapprovedCardSwitchesOnceUsingTheSameIdAndInvalidatesTheOldSession() {
@@ -193,9 +221,21 @@ class GatewayPaymentMethodChangeIntegrationTest {
 
     @Test void changedTargetAndOtherMerchantRequestsAreRejectedWithoutReopeningApproval() {
         changes.change(principal(),id,request());
-        assertThatThrownBy(() -> changes.change(principal(),id,new GatewayCardMethodChangeRequest(merchantId,"buyer",new BigDecimal("100"),BankCompany.NH,bankDeadline)))
+        assertThatThrownBy(() -> changes.change(principal(),id,GatewayCardMethodChangeRequest.builder()
+                .merchantId(merchantId)
+                .buyerReference("buyer")
+                .amount(new BigDecimal("100"))
+                .bankCompany(BankCompany.NH)
+                .expiresAt(bankDeadline)
+                .build()))
                 .isInstanceOf(GatewayPaymentConflictException.class);
-        assertThatThrownBy(() -> changes.change(new AuthenticatedMerchant(merchantId+1),id,new GatewayCardMethodChangeRequest(merchantId+1,"buyer",new BigDecimal("100"),BankCompany.KB,bankDeadline)))
+        assertThatThrownBy(() -> changes.change(new AuthenticatedMerchant(merchantId+1),id,GatewayCardMethodChangeRequest.builder()
+                .merchantId(merchantId+1)
+                .buyerReference("buyer")
+                .amount(new BigDecimal("100"))
+                .bankCompany(BankCompany.KB)
+                .expiresAt(bankDeadline)
+                .build()))
                 .isInstanceOf(GatewayPaymentNotFoundException.class);
         assertThat(faults.calls.get()).isEqualTo(1);
     }

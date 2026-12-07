@@ -31,13 +31,13 @@ class FaqManagementServiceTest {
 
     @Test
     void 공개_FAQ를_생성한다() {
-        CreateFaqRequest request = new CreateFaqRequest(
-                "  예매 내역은 어디에서 확인하나요?  ",
-                "  마이티켓에서 확인할 수 있습니다.  ",
-                FaqCategory.BOOKING,
-                2,
-                true
-        );
+        CreateFaqRequest request = CreateFaqRequest.builder()
+                .question("  예매 내역은 어디에서 확인하나요?  ")
+                .answer("  마이티켓에서 확인할 수 있습니다.  ")
+                .category(FaqCategory.BOOKING)
+                .displayOrder(2)
+                .published(true)
+                .build();
         when(faqRepository.save(any(Faq.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -56,13 +56,13 @@ class FaqManagementServiceTest {
         Faq faq = Faq.create("기존 질문", "기존 답변", FaqCategory.ETC, 10, "admin");
         faq.publish();
         when(faqRepository.findById(1L)).thenReturn(faq);
-        UpdateFaqRequest request = new UpdateFaqRequest(
-                "수정 질문",
-                "수정 답변",
-                FaqCategory.PAYMENT,
-                PublicationStatus.HIDDEN,
-                1
-        );
+        UpdateFaqRequest request = UpdateFaqRequest.builder()
+                .question("수정 질문")
+                .answer("수정 답변")
+                .category(FaqCategory.PAYMENT)
+                .status(PublicationStatus.HIDDEN)
+                .displayOrder(1)
+                .build();
 
         var response = faqManagementService.update(1L, request);
 

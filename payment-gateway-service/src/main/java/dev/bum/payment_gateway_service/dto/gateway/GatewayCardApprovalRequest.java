@@ -3,8 +3,11 @@ package dev.bum.payment_gateway_service.dto.gateway;
 import dev.bum.common.service.ticket.payment.enums.CardCompany;
 import jakarta.validation.constraints.*;
 
+import lombok.Builder;
+
 import java.math.BigDecimal;
 
+@Builder
 public record GatewayCardApprovalRequest(
         // 선택적인 principal 일치 검증 값. 인증 근거로 사용하지 않는다.
         @Positive Long merchantId,
@@ -33,5 +36,14 @@ public record GatewayCardApprovalRequest(
     public String toString() {
 
         return "GatewayCardApprovalRequest[REDACTED]";
+    }
+
+    public static class GatewayCardApprovalRequestBuilder {
+
+        @Override
+        public String toString() {
+
+            return "GatewayCardApprovalRequestBuilder[REDACTED]";
+        }
     }
 }

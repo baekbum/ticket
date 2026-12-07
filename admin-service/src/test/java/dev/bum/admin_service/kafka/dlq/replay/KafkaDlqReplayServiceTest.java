@@ -27,7 +27,13 @@ import static org.mockito.ArgumentMatchers.*;
 class KafkaDlqReplayServiceTest {
     private final KafkaTemplate<byte[], byte[]> kafka = mock(KafkaTemplate.class);
     private final DlqReplayTransactionService transactions = mock(DlqReplayTransactionService.class);
-    private final DlqMessageHandleRequest request = new DlqMessageHandleRequest("user-event.DLT", 0, 10L, "admin", "복구");
+    private final DlqMessageHandleRequest request = DlqMessageHandleRequest.builder()
+            .dltTopic("user-event.DLT")
+            .partition(0)
+            .offset(10L)
+            .operator("admin")
+            .reason("복구")
+            .build();
     private KafkaDlqReplayService service;
 
     @BeforeEach
@@ -95,15 +101,27 @@ class KafkaDlqReplayServiceTest {
 
     @Test
     void modifiedPayloadIsValidatedBeforeClaim() {
-        assertThatThrownBy(() -> service.replayModified(new DlqMessageModifiedReplayRequest(
-                "user-event.DLT", 0, 10L, "admin", "복구", "not-json"))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.replayModified(DlqMessageModifiedReplayRequest.builder()
+                .dltTopic("user-event.DLT")
+                .partition(0)
+                .offset(10L)
+                .operator("admin")
+                .reason("복구")
+                .modifiedPayload("not-json")
+                .build())).isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(transactions, kafka);
     }
 
     @Test
     void modifiedReplayUsesDedicatedAction() {
-        assertThat(service.replayModified(new DlqMessageModifiedReplayRequest(
-                "user-event.DLT", 0, 10L, "admin", "복구", "{}" )).getResult()).isEqualTo("MODIFIED_REPLAYED");
+        assertThat(service.replayModified(DlqMessageModifiedReplayRequest.builder()
+                .dltTopic("user-event.DLT")
+                .partition(0)
+                .offset(10L)
+                .operator("admin")
+                .reason("복구")
+                .modifiedPayload("{}")
+                .build()).getResult()).isEqualTo("MODIFIED_REPLAYED");
         verify(transactions).begin(any(), eq("user-event"), eq(DlqMessageHandleAction.MODIFIED_REPLAY), eq("{}"));
     }
 
@@ -115,7 +133,13 @@ class KafkaDlqReplayServiceTest {
 
     @Test
     void forbiddenTopicDoesNotClaim() {
-        assertThatThrownBy(() -> service.replay(new DlqMessageHandleRequest("other", 0, 1L, "a", "b")))
+        assertThatThrownBy(() -> service.replay(DlqMessageHandleRequest.builder()
+                .dltTopic("other")
+                .partition(0)
+                .offset(1L)
+                .operator("a")
+                .reason("b")
+                .build()))
                 .isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(transactions, kafka);
     }

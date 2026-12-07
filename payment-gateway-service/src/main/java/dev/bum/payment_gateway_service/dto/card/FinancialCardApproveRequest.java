@@ -3,11 +3,14 @@ package dev.bum.payment_gateway_service.dto.card;
 import dev.bum.common.service.ticket.payment.enums.CardCompany;
 import jakarta.validation.constraints.*;
 
+import lombok.Builder;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 
+@Builder
 public record FinancialCardApproveRequest(
         // 카드 승인과 연결할 PG 거래. 가맹점 결제번호는 전달하지 않는다.
         @NotBlank @Size(max = 44) String pgPaymentId,
@@ -59,5 +62,14 @@ public record FinancialCardApproveRequest(
     public String toString() {
 
         return "FinancialCardApproveRequest[REDACTED]";
+    }
+
+    public static class FinancialCardApproveRequestBuilder {
+
+        @Override
+        public String toString() {
+
+            return "FinancialCardApproveRequestBuilder[REDACTED]";
+        }
     }
 }

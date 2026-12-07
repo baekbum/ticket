@@ -23,8 +23,6 @@ public interface UserCouponRepository {
 
     Page<UserCoupon> selectByCond(UserCouponCondRequest cond, Pageable pageable);
 
-    UserCoupon update(UserCoupon userCoupon);
-
     void lockForUpdate(UserCoupon userCoupon);
 
     long expireExpiredUserCoupons(LocalDateTime now);

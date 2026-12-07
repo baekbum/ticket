@@ -5,6 +5,8 @@ import dev.bum.common.service.paymentgateway.refund.PaymentRefundResult;
 
 import jakarta.persistence.*;
 import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
@@ -20,6 +22,8 @@ import dev.bum.payment_gateway_service.dto.bank.BankVirtualAccountCancelResponse
 import java.util.LinkedHashMap;
 import dev.bum.payment_gateway_service.dto.bank.BankExpirationEvent;
 
+@Builder(access = AccessLevel.PRIVATE)
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 @Entity
 @Table(name = "gateway_payment_histories", uniqueConstraints = @UniqueConstraint(
         name = "uk_gateway_payment_histories_operation", columnNames = {"pg_payment_id", "operation_type", "operation_key"}),
@@ -85,19 +89,18 @@ public class GatewayPaymentHistory {
             String operationKey
     ) {
 
-        GatewayPaymentHistory history = new GatewayPaymentHistory();
-        history.payment = payment;
-        history.operationType = GatewayPaymentOperation.CHANGE_METHOD;
-        history.operationKey = operationKey;
-        history.beforeStatus = payment.getStatus();
-        history.afterStatus = payment.getStatus();
-        history.amount = payment.getAmount();
-        history.requestHash = target.fingerprint();
-        history.details = Map.of("bankCompany", target.bankCompany() == null ? "" : target.bankCompany().name(), "expiresAt", target.expiresAt().toString(),
-                "sourceExpiresAt", payment.getExpiresAt().toString(), "methodRevision", payment.getMethodRevision());
-        history.occurredAt = LocalDateTime.now();
-
-        return history;
+        return GatewayPaymentHistory.builder()
+                .payment(payment)
+                .operationType(GatewayPaymentOperation.CHANGE_METHOD)
+                .operationKey(operationKey)
+                .beforeStatus(payment.getStatus())
+                .afterStatus(payment.getStatus())
+                .amount(payment.getAmount())
+                .requestHash(target.fingerprint())
+                .details(Map.of("bankCompany", target.bankCompany() == null ? "" : target.bankCompany().name(), "expiresAt", target.expiresAt().toString(),
+                        "sourceExpiresAt", payment.getExpiresAt().toString(), "methodRevision", payment.getMethodRevision()))
+                .occurredAt(LocalDateTime.now())
+                .build();
     }
 
     // 이력 저장 시각.
@@ -108,17 +111,16 @@ public class GatewayPaymentHistory {
     // 거래 준비와 같은 트랜잭션에서 최초 이력을 생성한다.
     public static GatewayPaymentHistory registered(GatewayPayment payment) {
 
-        GatewayPaymentHistory history = new GatewayPaymentHistory();
-        history.payment = payment;
-        history.operationType = GatewayPaymentOperation.REGISTER;
-        history.operationKey = "INITIAL";
-        history.afterStatus = payment.getStatus();
-        history.amount = payment.getAmount();
-        history.requestHash = payment.getCreationRequestHash();
-        history.details = Map.of();
-        history.occurredAt = LocalDateTime.now();
-
-        return history;
+        return GatewayPaymentHistory.builder()
+                .payment(payment)
+                .operationType(GatewayPaymentOperation.REGISTER)
+                .operationKey("INITIAL")
+                .afterStatus(payment.getStatus())
+                .amount(payment.getAmount())
+                .requestHash(payment.getCreationRequestHash())
+                .details(Map.of())
+                .occurredAt(LocalDateTime.now())
+                .build();
     }
 
     // 승인 결과와 PG 완료 상태·통보 Outbox를 같은 PG 트랜잭션으로 기록한다.
@@ -128,36 +130,34 @@ public class GatewayPaymentHistory {
             String requestHash
     ) {
 
-        GatewayPaymentHistory history = new GatewayPaymentHistory();
-        history.payment = payment;
-        history.operationType = GatewayPaymentOperation.APPROVE;
-        history.operationKey = "INITIAL";
-        history.beforeStatus = GatewayPaymentStatus.READY;
-        history.afterStatus = payment.getStatus();
-        history.amount = payment.getAmount();
-        history.requestHash = requestHash;
-        history.details = Map.of("transactionId", card.transactionId(), "cardCompany", card.cardCompany().name(),
-                "maskedCardNumber", card.maskedCardNumber(), "approvedAt", card.approvedAt().toString());
-        history.occurredAt = LocalDateTime.now();
-
-        return history;
+        return GatewayPaymentHistory.builder()
+                .payment(payment)
+                .operationType(GatewayPaymentOperation.APPROVE)
+                .operationKey("INITIAL")
+                .beforeStatus(GatewayPaymentStatus.READY)
+                .afterStatus(payment.getStatus())
+                .amount(payment.getAmount())
+                .requestHash(requestHash)
+                .details(Map.of("transactionId", card.transactionId(), "cardCompany", card.cardCompany().name(),
+                        "maskedCardNumber", card.maskedCardNumber(), "approvedAt", card.approvedAt().toString()))
+                .occurredAt(LocalDateTime.now())
+                .build();
     }
 
     // 가맹점의 확정 거절에 대해 실제 승인 보상이 끝난 사실을 한 번 기록한다.
     public static GatewayPaymentHistory cardApprovalCancelled(GatewayPayment payment, String transactionId) {
 
-        GatewayPaymentHistory history = new GatewayPaymentHistory();
-        history.payment = payment;
-        history.operationType = GatewayPaymentOperation.CANCEL_APPROVAL;
-        history.operationKey = "INITIAL";
-        history.beforeStatus = GatewayPaymentStatus.PAID;
-        history.afterStatus = payment.getStatus();
-        history.amount = payment.getAmount();
-        history.requestHash = payment.getCreationRequestHash();
-        history.details = Map.of("transactionId", transactionId, "reason", "MERCHANT_PAYMENT_REJECTED");
-        history.occurredAt = LocalDateTime.now();
-
-        return history;
+        return GatewayPaymentHistory.builder()
+                .payment(payment)
+                .operationType(GatewayPaymentOperation.CANCEL_APPROVAL)
+                .operationKey("INITIAL")
+                .beforeStatus(GatewayPaymentStatus.PAID)
+                .afterStatus(payment.getStatus())
+                .amount(payment.getAmount())
+                .requestHash(payment.getCreationRequestHash())
+                .details(Map.of("transactionId", transactionId, "reason", "MERCHANT_PAYMENT_REJECTED"))
+                .occurredAt(LocalDateTime.now())
+                .build();
     }
 
     // 최초 입금 사실과 PG 상태·통보 Outbox를 같은 트랜잭션에 기록한다.
@@ -167,36 +167,34 @@ public class GatewayPaymentHistory {
             GatewayPaymentStatus beforeStatus
     ) {
 
-        GatewayPaymentHistory history = new GatewayPaymentHistory();
-        history.payment = payment;
-        history.operationType = GatewayPaymentOperation.DEPOSIT;
-        history.operationKey = "INITIAL";
-        history.beforeStatus = beforeStatus;
-        history.afterStatus = payment.getStatus();
-        history.amount = bank.amount();
-        history.requestHash = payment.getCreationRequestHash();
-        history.details = Map.of("accountNumber", bank.accountNumber(), "bankCompany", bank.bankCompany().name(),
-                "depositorName", bank.depositorName(), "depositedAt", bank.depositedAt().toString());
-        history.occurredAt = bank.depositedAt();
-
-        return history;
+        return GatewayPaymentHistory.builder()
+                .payment(payment)
+                .operationType(GatewayPaymentOperation.DEPOSIT)
+                .operationKey("INITIAL")
+                .beforeStatus(beforeStatus)
+                .afterStatus(payment.getStatus())
+                .amount(bank.amount())
+                .requestHash(payment.getCreationRequestHash())
+                .details(Map.of("accountNumber", bank.accountNumber(), "bankCompany", bank.bankCompany().name(),
+                        "depositorName", bank.depositorName(), "depositedAt", bank.depositedAt().toString()))
+                .occurredAt(bank.depositedAt())
+                .build();
     }
 
     // 취소된 예매의 입금 통보를 정리했으며 실제 반환은 하지 않았다는 사실을 기록한다.
     public static GatewayPaymentHistory depositedPaymentCancelled(GatewayPayment payment) {
 
-        GatewayPaymentHistory history = new GatewayPaymentHistory();
-        history.payment = payment;
-        history.operationType = GatewayPaymentOperation.CANCEL;
-        history.operationKey = "MERCHANT_REJECTED_DEPOSIT";
-        history.beforeStatus = GatewayPaymentStatus.PAID;
-        history.afterStatus = payment.getStatus();
-        history.amount = payment.getAmount();
-        history.requestHash = payment.getCreationRequestHash();
-        history.details = Map.of("reason", "RESERVATION_CANCELLED", "fundsReturned", false);
-        history.occurredAt = LocalDateTime.now();
-
-        return history;
+        return GatewayPaymentHistory.builder()
+                .payment(payment)
+                .operationType(GatewayPaymentOperation.CANCEL)
+                .operationKey("MERCHANT_REJECTED_DEPOSIT")
+                .beforeStatus(GatewayPaymentStatus.PAID)
+                .afterStatus(payment.getStatus())
+                .amount(payment.getAmount())
+                .requestHash(payment.getCreationRequestHash())
+                .details(Map.of("reason", "RESERVATION_CANCELLED", "fundsReturned", false))
+                .occurredAt(LocalDateTime.now())
+                .build();
     }
 
     // 가맹점의 전체 계좌 취소 작업을 거래·CANCEL·INITIAL 범위에서 한 번 기록한다.
@@ -206,14 +204,14 @@ public class GatewayPaymentHistory {
             GatewayPaymentStatus beforeStatus
     ) {
 
-        GatewayPaymentHistory history = new GatewayPaymentHistory();
-        history.payment = payment;
-        history.operationType = GatewayPaymentOperation.CANCEL;
-        history.operationKey = "INITIAL";
-        history.beforeStatus = beforeStatus;
-        history.afterStatus = payment.getStatus();
-        history.amount = payment.getAmount();
-        history.requestHash = payment.getCreationRequestHash();
+        GatewayPaymentHistoryBuilder history = GatewayPaymentHistory.builder()
+                .payment(payment)
+                .operationType(GatewayPaymentOperation.CANCEL)
+                .operationKey("INITIAL")
+                .beforeStatus(beforeStatus)
+                .afterStatus(payment.getStatus())
+                .amount(payment.getAmount())
+                .requestHash(payment.getCreationRequestHash());
         Map<String, Object> snapshot = new LinkedHashMap<>();
         snapshot.put("accountNumber", bank.accountNumber());
         snapshot.put("bankName", bank.bankName());
@@ -226,27 +224,26 @@ public class GatewayPaymentHistory {
             snapshot.put("depositorName", bank.depositorName());
         }
 
-        history.details = Map.copyOf(snapshot);
-        history.occurredAt = payment.getCancelledAt();
-
-        return history;
+        return history
+                .details(Map.copyOf(snapshot))
+                .occurredAt(payment.getCancelledAt())
+                .build();
     }
 
     // 취소 거절은 금융 상태를 바꾸지 않고 업무 결과만 남긴다.
     public static GatewayPaymentHistory virtualAccountCancellationRejected(GatewayPayment payment, String reason) {
 
-        GatewayPaymentHistory history = new GatewayPaymentHistory();
-        history.payment = payment;
-        history.operationType = GatewayPaymentOperation.CANCEL;
-        history.operationKey = "REJECTED_INITIAL";
-        history.beforeStatus = payment.getStatus();
-        history.afterStatus = payment.getStatus();
-        history.amount = payment.getAmount();
-        history.requestHash = payment.getCreationRequestHash();
-        history.details = Map.of("reason", reason, "fundsReturned", false);
-        history.occurredAt = LocalDateTime.now();
-
-        return history;
+        return GatewayPaymentHistory.builder()
+                .payment(payment)
+                .operationType(GatewayPaymentOperation.CANCEL)
+                .operationKey("REJECTED_INITIAL")
+                .beforeStatus(payment.getStatus())
+                .afterStatus(payment.getStatus())
+                .amount(payment.getAmount())
+                .requestHash(payment.getCreationRequestHash())
+                .details(Map.of("reason", reason, "fundsReturned", false))
+                .occurredAt(LocalDateTime.now())
+                .build();
     }
 
     // 최초 은행 만료 사실과 PG 상태를 같은 트랜잭션에 기록한다. 가맹점 만료 통보는 만들지 않는다.
@@ -256,20 +253,19 @@ public class GatewayPaymentHistory {
             GatewayPaymentStatus beforeStatus
     ) {
 
-        GatewayPaymentHistory history = new GatewayPaymentHistory();
-        history.payment = payment;
-        history.operationType = GatewayPaymentOperation.EXPIRE;
-        history.operationKey = "INITIAL";
-        history.beforeStatus = beforeStatus;
-        history.afterStatus = payment.getStatus();
-        history.amount = payment.getAmount();
-        history.requestHash = payment.getCreationRequestHash();
-        history.details = Map.of("eventId", event.eventId(), "accountNumber", event.accountNumber(),
-                "bankCompany", event.bankCompany().name(), "expiresAt", event.expiresAt().toString(),
-                "expiredAt", event.expiredAt().toString());
-        history.occurredAt = event.expiredAt();
-
-        return history;
+        return GatewayPaymentHistory.builder()
+                .payment(payment)
+                .operationType(GatewayPaymentOperation.EXPIRE)
+                .operationKey("INITIAL")
+                .beforeStatus(beforeStatus)
+                .afterStatus(payment.getStatus())
+                .amount(payment.getAmount())
+                .requestHash(payment.getCreationRequestHash())
+                .details(Map.of("eventId", event.eventId(), "accountNumber", event.accountNumber(),
+                        "bankCompany", event.bankCompany().name(), "expiresAt", event.expiresAt().toString(),
+                        "expiredAt", event.expiredAt().toString()))
+                .occurredAt(event.expiredAt())
+                .build();
     }
 
     // 개별 환불 성공 또는 미실행 철회 사실을 PG 결과와 함께 한 번 기록한다.
@@ -288,18 +284,17 @@ public class GatewayPaymentHistory {
             GatewayPaymentStatus before
     ) {
 
-        GatewayPaymentHistory history = new GatewayPaymentHistory();
-        history.payment = payment;
-        history.operationType = GatewayPaymentOperation.REFUND;
-        history.operationKey = ("WITHDRAWN".equals(result.outcome()) ? "WITHDRAW:" : "") + result.refundRequestId();
-        history.beforeStatus = before;
-        history.afterStatus = payment.getStatus();
-        history.amount = result.amount();
-        history.requestHash = result.requestHash();
-        history.details = Map.of("refundRequestId", result.refundRequestId(), "outcome", result.outcome());
-        history.occurredAt = result.completedAt();
-
-        return history;
+        return GatewayPaymentHistory.builder()
+                .payment(payment)
+                .operationType(GatewayPaymentOperation.REFUND)
+                .operationKey(("WITHDRAWN".equals(result.outcome()) ? "WITHDRAW:" : "") + result.refundRequestId())
+                .beforeStatus(before)
+                .afterStatus(payment.getStatus())
+                .amount(result.amount())
+                .requestHash(result.requestHash())
+                .details(Map.of("refundRequestId", result.refundRequestId(), "outcome", result.outcome()))
+                .occurredAt(result.completedAt())
+                .build();
     }
 
     // 카드 개별 환불 또는 미실행 철회를 원승인 보상 취소와 구분해 기록한다.
@@ -321,17 +316,16 @@ public class GatewayPaymentHistory {
             GatewayPaymentStatus beforeStatus
     ) {
 
-        GatewayPaymentHistory history = new GatewayPaymentHistory();
-        history.payment = payment;
-        history.operationType = GatewayPaymentOperation.ISSUE_ACCOUNT;
-        history.operationKey = "INITIAL";
-        history.beforeStatus = beforeStatus;
-        history.afterStatus = payment.getStatus();
-        history.amount = payment.getAmount();
-        history.requestHash = payment.getCreationRequestHash();
-        history.details = Map.of("accountNumber", accountNumber, "bankName", bankName, "bankStatus", bankStatus);
-        history.occurredAt = LocalDateTime.now();
-
-        return history;
+        return GatewayPaymentHistory.builder()
+                .payment(payment)
+                .operationType(GatewayPaymentOperation.ISSUE_ACCOUNT)
+                .operationKey("INITIAL")
+                .beforeStatus(beforeStatus)
+                .afterStatus(payment.getStatus())
+                .amount(payment.getAmount())
+                .requestHash(payment.getCreationRequestHash())
+                .details(Map.of("accountNumber", accountNumber, "bankName", bankName, "bankStatus", bankStatus))
+                .occurredAt(LocalDateTime.now())
+                .build();
     }
 }

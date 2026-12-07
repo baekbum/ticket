@@ -21,11 +21,8 @@ public interface PaymentRefundHistoryJpaRepository
             @Param("eventType") PaymentRefundHistoryType eventType
     );
 
-    @Query(
-            "select count(h)>0 from PaymentRefundHistory h where h.paymentRefundProcess=:process"
-                + " and h.eventType=:eventType")
-    boolean existsByPaymentRefundProcess(
-            @Param("process") PaymentRefundProcess process,
-            @Param("eventType") PaymentRefundHistoryType eventType
+    boolean existsByPaymentRefundProcessAndEventType(
+            PaymentRefundProcess process,
+            PaymentRefundHistoryType eventType
     );
 }

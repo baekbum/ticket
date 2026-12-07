@@ -447,9 +447,21 @@ class VirtualAccountIssuanceCheckoutIntegrationTest {
     void anotherPgIdCannotCompleteTheLocalPaymentAndAmbientTransactionsAreRejected() {
         plan(); prepareAndIssue(); BankDepositNotification a = depositEvent();
         String other = "20261111550e8400-e29b-41d4-a716-446655440001";
-        BankDepositNotification event = new BankDepositNotification(1, other + ":DEPOSIT:INITIAL", 1L, other,
-                "PAY-1", "owner", PaymentMethod.BANK_TRANSFER, PaymentStatus.PAID, a.amount(),
-                a.accountNumber(), BankCompany.KB, a.depositorName(), a.depositedAt());
+        BankDepositNotification event = BankDepositNotification.builder()
+                .version(1)
+                .eventId(other + ":DEPOSIT:INITIAL")
+                .merchantId(1L)
+                .pgPaymentId(other)
+                .merchantPaymentNo("PAY-1")
+                .buyerReference("owner")
+                .paymentMethod(PaymentMethod.BANK_TRANSFER)
+                .status(PaymentStatus.PAID)
+                .amount(a.amount())
+                .accountNumber(a.accountNumber())
+                .bankCompany(BankCompany.KB)
+                .depositorName(a.depositorName())
+                .depositedAt(a.depositedAt())
+                .build();
         assertThatThrownBy(() -> notifications.receive(event)).isInstanceOf(IllegalArgumentException.class);
         assertThat(payment().getStatus()).isEqualTo(PaymentStatus.WAITING_DEPOSIT);
         assertThatThrownBy(() -> tx().execute(status -> issuance.prepare("PAY-1")))
@@ -595,9 +607,17 @@ class VirtualAccountIssuanceCheckoutIntegrationTest {
                     || path.equals("/api/v1/payments/gateway/by-payment-no/PAY-1")) {
                 queryCount.incrementAndGet();
                 if (queryStatusCode != 200) { send(exchange, queryStatusCode, Map.of()); return; }
-                GatewayPaymentPrepareResponse snapshot = new GatewayPaymentPrepareResponse(pgId,
-                        wrongQueryMerchant ? 2L : 1L, "PAY-1", "owner", PaymentMethod.BANK_TRANSFER,
-                        BankCompany.KB, BigDecimal.valueOf(10000), deadline, queryStatus);
+                GatewayPaymentPrepareResponse snapshot = GatewayPaymentPrepareResponse.builder()
+                        .pgPaymentId(pgId)
+                        .merchantId(wrongQueryMerchant ? 2L : 1L)
+                        .paymentNo("PAY-1")
+                        .buyerReference("owner")
+                        .paymentMethod(PaymentMethod.BANK_TRANSFER)
+                        .bankCompany(BankCompany.KB)
+                        .amount(BigDecimal.valueOf(10000))
+                        .expiresAt(deadline)
+                        .status(queryStatus)
+                        .build();
                 if (beforeStatusResponse != null) beforeStatusResponse.run();
                 send(exchange, 200, snapshot);
             } else if (path.equals("/api/v1/payments/gateway/prepare")) {
@@ -605,27 +625,61 @@ class VirtualAccountIssuanceCheckoutIntegrationTest {
                 if (alwaysFailPrepare || (losePrepare && prepareBodies.size() == 1)) {
                     send(exchange, prepareFailureStatus, Map.of()); return;
                 }
-                send(exchange, 200, new GatewayPaymentPrepareResponse(pgId, 1L, first.paymentNo(), first.buyerReference(),
-                        first.paymentMethod(), first.bankCompany(), wrongAmount ? BigDecimal.ONE : first.amount(), first.expiresAt(), "READY"));
+                send(exchange, 200, GatewayPaymentPrepareResponse.builder()
+                        .pgPaymentId(pgId)
+                        .merchantId(1L)
+                        .paymentNo(first.paymentNo())
+                        .buyerReference(first.buyerReference())
+                        .paymentMethod(first.paymentMethod())
+                        .bankCompany(first.bankCompany())
+                        .amount(wrongAmount ? BigDecimal.ONE : first.amount())
+                        .expiresAt(first.expiresAt())
+                        .status("READY")
+                        .build());
             } else if (path.equals("/api/v1/payments/virtual-account/gateway/" + pgId + "/issue")) {
                 assertThat(payment().getPgPaymentId()).isEqualTo(pgId); issueBodies.add(body);
                 if (issued != null) { issued.countDown(); await(releaseIssue); }
                 if (alwaysFailIssue || (loseIssue && issueBodies.size() == 1)) { send(exchange, 503, Map.of()); return; }
-                send(exchange, 200, new GatewayAccountIssueResponse(pgId, 1L, "PAY-1", "owner", BankCompany.KB,
-                        BankCompany.KB.getBankName(), "1111-123456", wrongIssue ? BigDecimal.ONE : BigDecimal.valueOf(10000),
-                        deadline, "WAITING_DEPOSIT", "WAITING_DEPOSIT"));
+                send(exchange, 200, GatewayAccountIssueResponse.builder()
+                        .pgPaymentId(pgId)
+                        .merchantId(1L)
+                        .paymentNo("PAY-1")
+                        .buyerReference("owner")
+                        .bankCompany(BankCompany.KB)
+                        .bankName(BankCompany.KB.getBankName())
+                        .accountNumber("1111-123456")
+                        .amount(wrongIssue ? BigDecimal.ONE : BigDecimal.valueOf(10000))
+                        .expiresAt(deadline)
+                        .pgStatus("WAITING_DEPOSIT")
+                        .bankStatus("WAITING_DEPOSIT")
+                        .build());
             } else if (path.equals("/api/v1/payments/virtual-account/gateway/" + pgId + "/cancel")) {
                 cancelBodies.add(body); if (beforeCancelResponse != null) beforeCancelResponse.run();
                 if (loseCancel && cancelBodies.size() == 1) { send(exchange, 503, Map.of()); return; }
                 if (immediateCancellationOutcome != null) {
                     BankCancellationNotification result = cancellationEvent(immediateCancellationOutcome);
-                    send(exchange, 200, new GatewayAccountCancelResponse(pgId, "PAY-1", pgId + ":CANCEL:INITIAL",
-                            result.outcome(), result.reason(), result.outcome().equals("CANCELLED") ? "CANCELLED" : "PAID",
-                            result.cancelledAt(), false));
+                    send(exchange, 200, GatewayAccountCancelResponse.builder()
+                            .pgPaymentId(pgId)
+                            .paymentNo("PAY-1")
+                            .eventId(pgId + ":CANCEL:INITIAL")
+                            .status(result.outcome())
+                            .reason(result.reason())
+                            .pgStatus(result.outcome().equals("CANCELLED") ? "CANCELLED" : "PAID")
+                            .cancelledAt(result.cancelledAt())
+                            .fundsReturned(false)
+                            .build());
                     return;
                 }
-                send(exchange, 202, new GatewayAccountCancelResponse(pgId, "PAY-1", pgId + ":CANCEL:INITIAL",
-                        "PROCESSING", null, "WAITING_DEPOSIT", null, false));
+                send(exchange, 202, GatewayAccountCancelResponse.builder()
+                        .pgPaymentId(pgId)
+                        .paymentNo("PAY-1")
+                        .eventId(pgId + ":CANCEL:INITIAL")
+                        .status("PROCESSING")
+                        .reason(null)
+                        .pgStatus("WAITING_DEPOSIT")
+                        .cancelledAt(null)
+                        .fundsReturned(false)
+                        .build());
             } else { throw new IllegalStateException("Unexpected path: " + path); }
         } catch (Throwable failure) { serverFailure.set(failure); send(exchange, 500, Map.of()); }
         finally { exchange.close(); }
@@ -635,15 +689,39 @@ class VirtualAccountIssuanceCheckoutIntegrationTest {
         exchange.sendResponseHeaders(code, bytes.length); exchange.getResponseBody().write(bytes);
     }
     private BankDepositNotification depositEvent() {
-        return new BankDepositNotification(1, pgId + ":DEPOSIT:INITIAL", 1L, pgId, "PAY-1", "owner",
-                PaymentMethod.BANK_TRANSFER, PaymentStatus.PAID, BigDecimal.valueOf(10000), "1111-123456", BankCompany.KB,
-                "입금자", LocalDateTime.of(2026,10,27,12,0));
+        return BankDepositNotification.builder()
+                .version(1)
+                .eventId(pgId + ":DEPOSIT:INITIAL")
+                .merchantId(1L)
+                .pgPaymentId(pgId)
+                .merchantPaymentNo("PAY-1")
+                .buyerReference("owner")
+                .paymentMethod(PaymentMethod.BANK_TRANSFER)
+                .status(PaymentStatus.PAID)
+                .amount(BigDecimal.valueOf(10000))
+                .accountNumber("1111-123456")
+                .bankCompany(BankCompany.KB)
+                .depositorName("입금자")
+                .depositedAt(LocalDateTime.of(2026,10,27,12,0))
+                .build();
     }
     private BankCancellationNotification cancellationEvent(String outcome) {
-        return new BankCancellationNotification(1, pgId + ":CANCEL:INITIAL", 1L, pgId, "PAY-1", "owner",
-                PaymentMethod.BANK_TRANSFER, BigDecimal.valueOf(10000), "1111-123456", BankCompany.KB, outcome,
-                outcome.equals("CANCELLED") ? "PG_MERCHANT_CANCELLED" : "ALREADY_DEPOSITED",
-                outcome.equals("CANCELLED") ? LocalDateTime.of(2026,11,11,12,0) : null, false);
+        return BankCancellationNotification.builder()
+                .version(1)
+                .eventId(pgId + ":CANCEL:INITIAL")
+                .merchantId(1L)
+                .pgPaymentId(pgId)
+                .merchantPaymentNo("PAY-1")
+                .buyerReference("owner")
+                .paymentMethod(PaymentMethod.BANK_TRANSFER)
+                .amount(BigDecimal.valueOf(10000))
+                .accountNumber("1111-123456")
+                .bankCompany(BankCompany.KB)
+                .outcome(outcome)
+                .reason(outcome.equals("CANCELLED") ? "PG_MERCHANT_CANCELLED" : "ALREADY_DEPOSITED")
+                .cancelledAt(outcome.equals("CANCELLED") ? LocalDateTime.of(2026,11,11,12,0) : null)
+                .fundsReturned(false)
+                .build();
     }
     private Payment payment() { return payments.findById(fixture.paymentId()).orElseThrow(); }
     private static void await(CountDownLatch latch) {

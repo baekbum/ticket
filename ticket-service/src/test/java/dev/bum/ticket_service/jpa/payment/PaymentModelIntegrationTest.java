@@ -4,6 +4,9 @@ import dev.bum.ticket_service.service.checkout.payment.virtualAccount.VirtualAcc
 
 import dev.bum.common.service.ticket.coupon.coupon.enums.DiscountType;
 import dev.bum.common.service.ticket.event.event.enums.EventStatus;
+import dev.bum.common.feign.dto.CustomPageResponse;
+import dev.bum.common.service.ticket.payment.dto.PaymentRefundProcessCondRequest;
+import dev.bum.common.service.ticket.payment.dto.PaymentRefundProcessResponse;
 import dev.bum.common.service.ticket.payment.dto.RefundAccountRequest;
 import dev.bum.common.service.ticket.payment.dto.VirtualAccountDepositCompleteRequest;
 import dev.bum.common.service.ticket.payment.enums.*;
@@ -32,6 +35,7 @@ import dev.bum.ticket_service.jpa.seat.*;
 import dev.bum.ticket_service.jpa.ticket.*;
 import dev.bum.ticket_service.service.payment.refund.PaymentRefundProcessService;
 import dev.bum.ticket_service.service.payment.refund.PaymentRefundRollbackRecorder;
+import dev.bum.ticket_service.service.payment.refund.RefundAccountCipher;
 import dev.bum.ticket_service.service.payment.virtualAccount.VirtualAccountPaymentService;
 import dev.bum.ticket_service.service.payment.payment.PaymentCompletionService;
 import dev.bum.ticket_service.service.payment.payment.PaymentExpirationService;
@@ -74,9 +78,9 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.times;
 
-@DataJpaTest
+@DataJpaTest(properties = "app.payment-refund.account-encryption-key=test-refund-encryption-key")
 @ActiveProfiles("test")
-@Import({PaymentRefundProcessService.class, PaymentRefundRollbackRecorder.class,
+@Import({PaymentRefundProcessService.class, PaymentRefundRollbackRecorder.class, RefundAccountCipher.class,
         dev.bum.ticket_service.service.checkout.payment.virtualAccount.VirtualAccountIssuanceCheckoutCommandService.class,
         dev.bum.ticket_service.service.payment.virtualAccount.VirtualAccountCancelOutboxService.class,
         VirtualAccountPaymentService.class,
@@ -180,9 +184,21 @@ class PaymentModelIntegrationTest {
 
     dev.bum.common.service.paymentgateway.notification.BankDepositNotification bankEvent(Payment payment, String buyer) {
         String id = "20261109550e8400-e29b-41d4-a716-446655440002";
-        return new dev.bum.common.service.paymentgateway.notification.BankDepositNotification(1, id + ":DEPOSIT:INITIAL",
-                1L, id, payment.getPaymentNo(), buyer, PaymentMethod.BANK_TRANSFER, PaymentStatus.PAID,
-                new BigDecimal("12000"), "1111-123456", BankCompany.KB, "입금자", LocalDateTime.now().withNano(123456000));
+        return dev.bum.common.service.paymentgateway.notification.BankDepositNotification.builder()
+                .version(1)
+                .eventId(id + ":DEPOSIT:INITIAL")
+                .merchantId(1L)
+                .pgPaymentId(id)
+                .merchantPaymentNo(payment.getPaymentNo())
+                .buyerReference(buyer)
+                .paymentMethod(PaymentMethod.BANK_TRANSFER)
+                .status(PaymentStatus.PAID)
+                .amount(new BigDecimal("12000"))
+                .accountNumber("1111-123456")
+                .bankCompany(BankCompany.KB)
+                .depositorName("입금자")
+                .depositedAt(LocalDateTime.now().withNano(123456000))
+                .build();
     }
 
     @Test
@@ -193,10 +209,21 @@ class PaymentModelIntegrationTest {
         String pgId = "20261109550e8400-e29b-41d4-a716-446655440000";
         payment.bindGatewayPayment(pgId);
         payments.flush();
-        CardPaymentNotification event = new CardPaymentNotification(1, pgId + ":APPROVE:INITIAL", 1L, pgId,
-                payment.getPaymentNo(), "user", PaymentMethod.CREDIT_CARD, PaymentStatus.PAID,
-                new BigDecimal("12000"), "CARD-STANDARD", CardCompany.SHINHAN, "4111-****-****-1111",
-                LocalDateTime.now());
+        CardPaymentNotification event = CardPaymentNotification.builder()
+                .version(1)
+                .eventId(pgId + ":APPROVE:INITIAL")
+                .merchantId(1L)
+                .pgPaymentId(pgId)
+                .merchantPaymentNo(payment.getPaymentNo())
+                .buyerReference("user")
+                .paymentMethod(PaymentMethod.CREDIT_CARD)
+                .status(PaymentStatus.PAID)
+                .amount(new BigDecimal("12000"))
+                .transactionId("CARD-STANDARD")
+                .cardCompany(CardCompany.SHINHAN)
+                .maskedCardNumber("4111-****-****-1111")
+                .approvedAt(LocalDateTime.now())
+                .build();
         CardPaymentNotificationResponse first = cardNotifications.receive(event);
         payments.flush();
         assertThat(first.outcome()).isEqualTo(CardPaymentNotificationResponse.Outcome.ACCEPTED);
@@ -257,6 +284,39 @@ class PaymentModelIntegrationTest {
     }
 
     @Test
+    void depositReminderAndGatewayExpirationUseTheCorrectDeadline() {
+        LocalDateTime now = LocalDateTime.of(2026, 8, 20, 12, 0);
+        LocalDateTime gatewayDeadline = now.plusHours(1);
+        LocalDateTime endOfDay = now.toLocalDate().plusDays(1).atStartOfDay();
+
+        Payment legacy = payment("reminder-legacy");
+        legacy.switchToBankTransfer();
+        legacy.waitDeposit(BankCompany.KB.getBankName(), "1111-123451", now.plusHours(2));
+
+        Payment gateway = payment("reminder-gateway");
+        gateway.switchToBankTransfer();
+        gateway.planGatewayAccount(BankCompany.KB, gatewayDeadline);
+        gateway.waitDeposit(BankCompany.KB.getBankName(), "1111-123452", now.minusHours(1));
+
+        Payment boundary = payment("reminder-boundary");
+        boundary.switchToBankTransfer();
+        boundary.waitDeposit(BankCompany.KB.getBankName(), "1111-123453", endOfDay);
+        payments.saveAllAndFlush(List.of(legacy, gateway, boundary));
+
+        assertThat(payments.findDepositReminderCandidateIds(0L, PaymentMethod.BANK_TRANSFER,
+                PaymentStatus.WAITING_DEPOSIT, now, endOfDay, PageRequest.of(0, 100)))
+                .containsExactly(legacy.getPaymentId(), gateway.getPaymentId());
+        assertThat(payments.findDepositReminderCandidateIds(legacy.getPaymentId(), PaymentMethod.BANK_TRANSFER,
+                PaymentStatus.WAITING_DEPOSIT, now, endOfDay, PageRequest.of(0, 1)))
+                .containsExactly(gateway.getPaymentId());
+        assertThat(payments.findGatewayExpirationCandidateIds(now, 0L, PaymentMethod.BANK_TRANSFER,
+                List.of(PaymentStatus.WAITING_DEPOSIT), PageRequest.of(0, 100))).isEmpty();
+        assertThat(payments.findGatewayExpirationCandidateIds(gatewayDeadline, 0L, PaymentMethod.BANK_TRANSFER,
+                List.of(PaymentStatus.WAITING_DEPOSIT), PageRequest.of(0, 100)))
+                .containsExactly(gateway.getPaymentId());
+    }
+
+    @Test
     void completedRefundAllowsNextPartialRefund() {
         Payment payment = payments.saveAndFlush(payment("next-partial-refund"));
         PaymentRefundProcess first = processes.saveAndFlush(PaymentRefundProcess.create(
@@ -277,6 +337,14 @@ class PaymentModelIntegrationTest {
         assertThat(first.getStatus()).isEqualTo(PaymentRefundProcessStatus.LOCAL_SUCCEEDED);
         assertThat(second.getPaymentRefundProcessId()).isNotEqualTo(first.getPaymentRefundProcessId());
         assertThat(second.getRefundAmount()).isEqualTo(2000);
+        assertThat(processes.findFirstByRefundPaymentReservationAndStatusInOrderByPaymentRefundProcessIdDesc(
+                payment.getReservation(), List.of(first.getStatus(), second.getStatus())))
+                .map(PaymentRefundProcess::getPaymentRefundProcessId)
+                .contains(second.getPaymentRefundProcessId());
+        assertThat(processes.findFirstByRefundPaymentReservationAndStatusInOrderByPaymentRefundProcessIdDesc(
+                payment.getReservation(), List.of(first.getStatus())))
+                .map(PaymentRefundProcess::getPaymentRefundProcessId)
+                .contains(first.getPaymentRefundProcessId());
     }
 
     @Test
@@ -345,12 +413,39 @@ class PaymentModelIntegrationTest {
         assertThat(loaded.getHistories().get(1).getFailureReason()).isEqualTo("응답 유실");
         assertThat(
                         processes
-                                .findFirstByReservationAndStatusInOrderByPaymentRefundProcessIdDesc(
+                                .findFirstByRefundPaymentReservationAndStatusInOrderByPaymentRefundProcessIdDesc(
                                         loaded.getReservation(),
                                         List.of(PaymentRefundProcessStatus.GATEWAY_SUCCEEDED)))
                 .map(PaymentRefundProcess::getPaymentRefundProcessId)
                 .contains(id);
-        assertThat(refundHistories.existsByPaymentRefundProcess(loaded, PaymentRefundHistoryType.LOCAL_APPLIED)).isFalse();
+        assertThat(refundHistories.existsByPaymentRefundProcessAndEventType(loaded, PaymentRefundHistoryType.LOCAL_APPLIED))
+                .isFalse();
+    }
+
+    @Test
+    void refundSearchCombinesReservationPaymentAndStatusAndCountsAnEmptyPage() {
+        Payment payment = payments.saveAndFlush(payment("refund-search"));
+        PaymentRefundProcess process = processes.saveAndFlush(PaymentRefundProcess.create(
+                payment, payment.getReservation().getTickets(), 5000, 1000, false, null));
+        Long processId = process.getPaymentRefundProcessId();
+        PaymentRefundProcessCondRequest criteria = PaymentRefundProcessCondRequest.builder()
+                .reservationId(payment.getReservation().getReservationId())
+                .paymentNo(payment.getPaymentNo())
+                .method(payment.getMethod())
+                .statuses(List.of(PaymentRefundProcessStatus.REQUESTED.name()))
+                .size(1)
+                .build();
+        entityManager.clear();
+
+        CustomPageResponse<PaymentRefundProcessResponse> first = processService.selectByCond(criteria);
+        assertThat(first.getContent()).extracting(PaymentRefundProcessResponse::getPaymentRefundProcessId)
+                .containsExactly(processId);
+        assertThat(first.getPage().getTotalElements()).isEqualTo(1);
+
+        criteria.setPage(1);
+        CustomPageResponse<PaymentRefundProcessResponse> empty = processService.selectByCond(criteria);
+        assertThat(empty.getContent()).isEmpty();
+        assertThat(empty.getPage().getTotalElements()).isEqualTo(1);
     }
 
     @Test
@@ -389,7 +484,8 @@ class PaymentModelIntegrationTest {
         PaymentRefundProcess loaded = processes.findById(id).orElseThrow();
         assertThat(loaded.getRefund().getStatus()).isEqualTo(PaymentRefundStatus.COMPLETED);
         assertThat(loaded.getHistories()).hasSize(6);
-        assertThat(refundHistories.existsByPaymentRefundProcess(loaded, PaymentRefundHistoryType.LOCAL_APPLIED)).isTrue();
+        assertThat(refundHistories.existsByPaymentRefundProcessAndEventType(loaded, PaymentRefundHistoryType.LOCAL_APPLIED))
+                .isTrue();
     }
 
     @Test
@@ -450,10 +546,21 @@ class PaymentModelIntegrationTest {
         String pgId = "20261109550e8400-e29b-41d4-a716-446655440001";
         payment.bindGatewayPayment(pgId);
         payments.flush();
-        CardPaymentNotification event = new CardPaymentNotification(1, pgId + ":APPROVE:INITIAL", 1L, pgId,
-                payment.getPaymentNo(), "user", PaymentMethod.CREDIT_CARD, PaymentStatus.PAID,
-                new BigDecimal("12000"), "CARD-CANCELLED", CardCompany.SHINHAN, "4111-****-****-1111",
-                LocalDateTime.now());
+        CardPaymentNotification event = CardPaymentNotification.builder()
+                .version(1)
+                .eventId(pgId + ":APPROVE:INITIAL")
+                .merchantId(1L)
+                .pgPaymentId(pgId)
+                .merchantPaymentNo(payment.getPaymentNo())
+                .buyerReference("user")
+                .paymentMethod(PaymentMethod.CREDIT_CARD)
+                .status(PaymentStatus.PAID)
+                .amount(new BigDecimal("12000"))
+                .transactionId("CARD-CANCELLED")
+                .cardCompany(CardCompany.SHINHAN)
+                .maskedCardNumber("4111-****-****-1111")
+                .approvedAt(LocalDateTime.now())
+                .build();
         long historyCount = paymentHistories.count();
         assertThat(cardNotifications.receive(event).outcome()).isEqualTo(CardPaymentNotificationResponse.Outcome.REJECTED);
         payments.flush();

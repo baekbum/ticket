@@ -48,13 +48,28 @@ public class CardCheckoutCommandService {
         Payment payment = owned(userId, paymentNo);
 
         if (payment.getGatewayExpiresAt() == null) {
-            return new CardCheckoutPreparation(null, null, payment.toResponse());
+            return CardCheckoutPreparation.builder()
+                    .request(null)
+                    .pgPaymentId(null)
+                    .payment(payment.toResponse())
+                    .build();
         }
 
-        GatewayPaymentPrepareRequest request = new GatewayPaymentPrepareRequest(merchantId, paymentNo, userId,
-                PaymentMethod.CREDIT_CARD, BigDecimal.valueOf(payment.getAmount()), payment.getGatewayExpiresAt(), null);
+        GatewayPaymentPrepareRequest request = GatewayPaymentPrepareRequest.builder()
+                .merchantId(merchantId)
+                .paymentNo(paymentNo)
+                .buyerReference(userId)
+                .paymentMethod(PaymentMethod.CREDIT_CARD)
+                .amount(BigDecimal.valueOf(payment.getAmount()))
+                .expiresAt(payment.getGatewayExpiresAt())
+                .bankCompany(null)
+                .build();
 
-        return new CardCheckoutPreparation(request, payment.getPgPaymentId(), payment.toResponse());
+        return CardCheckoutPreparation.builder()
+                .request(request)
+                .pgPaymentId(payment.getPgPaymentId())
+                .payment(payment.toResponse())
+                .build();
     }
 
     // 최초 PG 응답의 조건을 확인한 뒤 ID만 별도 커밋한다. 금융 HTTP는 잠금 밖에서 실행한다.

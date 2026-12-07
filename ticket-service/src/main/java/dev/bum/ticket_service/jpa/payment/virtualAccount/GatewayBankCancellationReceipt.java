@@ -2,6 +2,8 @@ package dev.bum.ticket_service.jpa.payment.virtualAccount;
 
 import jakarta.persistence.*;
 import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
@@ -11,6 +13,8 @@ import org.hibernate.type.SqlTypes;
 import java.time.LocalDateTime;
 import java.util.Map;
 
+@Builder(access = AccessLevel.PRIVATE)
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 @Entity
 @Table(name = "gateway_bank_cancellation_receipts", uniqueConstraints =
         @UniqueConstraint(name = "uk_gateway_bank_cancel_receipt_payment", columnNames = "payment_no"))
@@ -44,10 +48,11 @@ public class GatewayBankCancellationReceipt {
             Map<String, Object> payload
     ) {
 
-        GatewayBankCancellationReceipt receipt = new GatewayBankCancellationReceipt();
-        receipt.eventId = eventId;
-        receipt.paymentNo = paymentNo;
-        receipt.payload = new java.util.LinkedHashMap<>(payload);
+        GatewayBankCancellationReceipt receipt = GatewayBankCancellationReceipt.builder()
+                .eventId(eventId)
+                .paymentNo(paymentNo)
+                .payload(new java.util.LinkedHashMap<>(payload))
+                .build();
 
         return receipt;
     }

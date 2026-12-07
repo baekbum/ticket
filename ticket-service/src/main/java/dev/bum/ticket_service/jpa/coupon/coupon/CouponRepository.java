@@ -13,6 +13,8 @@ public interface CouponRepository {
 
     Coupon selectById(Long couponId);
 
+    Coupon selectByIdForUpdate(Long couponId);
+
     Page<Coupon> selectByCond(CouponCondRequest cond, Pageable pageable);
 
     List<Coupon> selectDownloadableCoupons(LocalDateTime now);
@@ -20,8 +22,6 @@ public interface CouponRepository {
     boolean existsByCode(String code);
 
     boolean existsByCodeExceptId(String code, Long couponId);
-
-    Coupon update(Coupon coupon);
 
     long expireExpiredCoupons(LocalDateTime now);
 }

@@ -12,6 +12,8 @@ import org.hibernate.annotations.UpdateTimestamp;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+@Builder(access = AccessLevel.PRIVATE)
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 @Entity
 @Table(name = "bank_account_issue_gates")
 @Getter
@@ -48,11 +50,12 @@ public class BankAccountIssueGate {
 
     public static BankAccountIssueGate open(BankVirtualAccountIssueRequest request) {
 
-        BankAccountIssueGate gate = new BankAccountIssueGate();
-        gate.pgPaymentId = request.pgPaymentId();
-        gate.bankCompany = request.bankCompany();
-        gate.amount = request.amount();
-        gate.expiresAt = request.expiresAt();
+        BankAccountIssueGate gate = BankAccountIssueGate.builder()
+                .pgPaymentId(request.pgPaymentId())
+                .bankCompany(request.bankCompany())
+                .amount(request.amount())
+                .expiresAt(request.expiresAt())
+                .build();
 
         return gate;
     }

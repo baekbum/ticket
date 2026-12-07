@@ -1,7 +1,9 @@
 package dev.bum.admin_service.controller.test;
 
 import jakarta.validation.constraints.NotBlank;
+import lombok.Builder;
 
+@Builder
 public record DltSlackTestRequest(
         // 실패하기 전 원본 토픽.
         @NotBlank String originTopic,

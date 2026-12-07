@@ -18,6 +18,12 @@ public interface SeatJpaRepository extends JpaRepository<Seat, Long> {
     @Query("select s from Seat s where s.seatId = :seatId")
     Optional<Seat> findByIdForUpdate(@Param("seatId") Long seatId);
 
+    @Query("select distinct s.event.eventId from Seat s where s.seatId in :seatIds")
+    List<Long> findEventIdsBySeatIds(@Param("seatIds") List<Long> seatIds);
+
+    @Query("select distinct s.event.eventId from Seat s where s.area.areaId in :areaIds")
+    List<Long> findEventIdsByAreaIds(@Param("areaIds") List<Long> areaIds);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from Seat s where s.event.eventId = :eventId and replace(s.zone, ' ', '_') = :zone and s.seatRow = :row and s.seatCol = :col")
     List<Seat> findByCacheCoordinatesForUpdate(

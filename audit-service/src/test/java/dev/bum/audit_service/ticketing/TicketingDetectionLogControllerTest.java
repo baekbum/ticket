@@ -65,10 +65,24 @@ class TicketingDetectionLogControllerTest {
         authenticate("admin", "ROLE_ADMIN");
         Instant from = Instant.parse("2026-11-24T00:00:00Z");
         TicketingDetectionType type = TicketingDetectionType.PREPARE_TOO_FAST;
-        TicketingDetectionLogCondRequest criteria = new TicketingDetectionLogCondRequest(101L, "buyer", "a".repeat(64), type,
-                from, null, 0, 20);
+        TicketingDetectionLogCondRequest criteria = TicketingDetectionLogCondRequest.builder()
+                .eventId(101L)
+                .userId("buyer")
+                .sessionKeyHash("a".repeat(64))
+                .detectionType(type)
+                .occurredFrom(from)
+                .occurredTo(null)
+                .page(0)
+                .size(20)
+                .build();
         given(persistenceService.selectByCond(criteria)).willReturn(CustomPageResponse.of(
-                List.of(new TicketingDetectionLogListResponse(7L, 101L, "buyer", type, from)), 20, 0, 1, 1));
+                List.of(TicketingDetectionLogListResponse.builder()
+                        .id(7L)
+                        .eventId(101L)
+                        .userId("buyer")
+                        .detectionType(type)
+                        .occurredAt(from)
+                        .build()), 20, 0, 1, 1));
 
         mvc.perform(post(URL).header("Authorization", "Bearer admin").contentType(MediaType.APPLICATION_JSON).content("""
                         {"eventId":101,"userId":"buyer","detectionType":"PREPARE_TOO_FAST",
@@ -88,9 +102,16 @@ class TicketingDetectionLogControllerTest {
         authenticate("admin", "ROLE_ADMIN");
         String traceId = "ab".repeat(16);
         String sessionHash = "a".repeat(64);
-        given(persistenceService.selectById(7L)).willReturn(new TicketingDetectionLogDetailResponse(7L, 101L, "buyer",
-                TicketingDetectionType.PREPARE_TOO_FAST, Instant.parse("2026-11-24T00:00:00Z"), traceId, sessionHash,
-                Map.of("elapsedMs", 3600, "limitMs", 5000)));
+        given(persistenceService.selectById(7L)).willReturn(TicketingDetectionLogDetailResponse.builder()
+                .id(7L)
+                .eventId(101L)
+                .userId("buyer")
+                .detectionType(TicketingDetectionType.PREPARE_TOO_FAST)
+                .occurredAt(Instant.parse("2026-11-24T00:00:00Z"))
+                .traceId(traceId)
+                .sessionKeyHash(sessionHash)
+                .evidence(Map.of("elapsedMs", 3600, "limitMs", 5000))
+                .build());
         given(persistenceService.selectById(8L)).willThrow(new ResponseStatusException(HttpStatus.NOT_FOUND));
 
         mvc.perform(get(DETAIL_URL, 7L).header("Authorization", "Bearer admin"))

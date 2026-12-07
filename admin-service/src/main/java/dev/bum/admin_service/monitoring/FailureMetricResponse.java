@@ -1,7 +1,10 @@
 package dev.bum.admin_service.monitoring;
 
+import lombok.Builder;
+
 import java.util.List;
 
+@Builder
 public record FailureMetricResponse(
         // 데이터 식별 키.
         String key,

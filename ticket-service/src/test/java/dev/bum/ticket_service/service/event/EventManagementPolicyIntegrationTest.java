@@ -1,6 +1,7 @@
 package dev.bum.ticket_service.service.event;
 
 import dev.bum.common.service.ticket.area.enums.AreaStatus;
+import dev.bum.common.service.ticket.area.dto.UpdateAreaRequest;
 import dev.bum.common.service.ticket.event.event.dto.DeleteEventBulkRequest;
 import dev.bum.common.service.ticket.event.event.dto.InsertEventBulkRequest;
 import dev.bum.common.service.ticket.event.event.dto.InsertEventCommonRequest;
@@ -8,17 +9,31 @@ import dev.bum.common.service.ticket.event.event.dto.InsertEventScheduleRequest;
 import dev.bum.common.service.ticket.event.event.dto.UpdateEventRequest;
 import dev.bum.common.service.ticket.event.event.enums.EventStatus;
 import dev.bum.common.service.ticket.seat.enums.SeatGrade;
+import dev.bum.common.service.ticket.seat.enums.SeatStatus;
+import dev.bum.common.service.ticket.seat.dto.UpdateSeatRequest;
+import dev.bum.common.service.ticket.seat.vo.UpdateSeatAreaConfig;
 import dev.bum.ticket_service.audit.AuditContext;
 import dev.bum.ticket_service.config.QuerydslConfig;
+import dev.bum.ticket_service.config.TimeConfig;
+import dev.bum.ticket_service.exception.event.EventLayoutLockedException;
 import dev.bum.ticket_service.jpa.area.Area;
 import dev.bum.ticket_service.jpa.area.AreaJpaRepository;
+import dev.bum.ticket_service.jpa.area.AreaRepositoryImpl;
 import dev.bum.ticket_service.jpa.event.event.EventJpaRepository;
 import dev.bum.ticket_service.jpa.event.event.EventRepositoryImpl;
 import dev.bum.ticket_service.jpa.event.policy.EventPolicyOutbox;
 import dev.bum.ticket_service.jpa.event.policy.EventPolicyOutboxJpaRepository;
+import dev.bum.ticket_service.jpa.seat.Seat;
+import dev.bum.ticket_service.jpa.seat.SeatJpaRepository;
+import dev.bum.ticket_service.jpa.seat.SeatRepositoryImpl;
+import dev.bum.ticket_service.service.area.AreaManagementService;
+import dev.bum.ticket_service.service.area.SvgLayoutSanitizer;
 import dev.bum.ticket_service.service.event.event.EventManagementService;
+import dev.bum.ticket_service.service.event.event.EventLayoutGuard;
 import dev.bum.ticket_service.service.event.file.EventPosterService;
 import dev.bum.ticket_service.service.event.policy.EventPolicyOutboxService;
+import dev.bum.ticket_service.service.seat.SeatCacheService;
+import dev.bum.ticket_service.service.seat.SeatManagementService;
 import dev.bum.common.service.ticket.event.event.dto.EventResponse;
 import dev.bum.ticket_service.jpa.event.event.Event;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +51,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 
@@ -44,18 +60,25 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DataJpaTest(showSql = false)
 @ActiveProfiles("test")
-@Import({EventManagementService.class, EventRepositoryImpl.class, QuerydslConfig.class, EventPolicyOutboxService.class})
+@Import({EventManagementService.class, EventRepositoryImpl.class, QuerydslConfig.class, EventPolicyOutboxService.class,
+        EventLayoutGuard.class, TimeConfig.class, AreaManagementService.class, AreaRepositoryImpl.class, SvgLayoutSanitizer.class,
+        SeatManagementService.class, SeatRepositoryImpl.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class EventManagementPolicyIntegrationTest {
     @Autowired EventManagementService service;
     @Autowired EventJpaRepository events;
     @Autowired EventPolicyOutboxJpaRepository outbox;
     @Autowired AreaJpaRepository areas;
+    @Autowired SeatJpaRepository seats;
+    @Autowired AreaManagementService areaManagement;
+    @Autowired SeatManagementService seatManagement;
     @Autowired PlatformTransactionManager transactions;
     @MockitoBean EventPosterService posters;
+    @MockitoBean SeatCacheService seatCache;
 
     @BeforeEach
     void cleanDatabase() {
+        seats.deleteAll();
         areas.deleteAll();
         outbox.deleteAll();
         events.deleteAll();
@@ -92,7 +115,7 @@ class EventManagementPolicyIntegrationTest {
         assertThat(events.findAllById(ids)).allSatisfy(event -> assertThat(event.isCaptchaEnabled()).isTrue());
 
         Long first = ids.getFirst();
-        service.update(first, UpdateEventRequest.builder().title("변경된 제목").build());
+        service.update(first, UpdateEventRequest.builder().title("변경된 제목").build(), null);
         assertThat(service.selectById(first).isCaptchaEnabled()).isTrue();
 
         service.update(first, UpdateEventRequest.builder().captchaEnabled(false).build(), null);
@@ -120,10 +143,10 @@ class EventManagementPolicyIntegrationTest {
     }
 
     @Test
-    void both_update_paths_and_bulk_delete_commit_ordered_policy_snapshots() {
+    void updates_and_bulk_delete_commit_ordered_policy_snapshots() {
         List<Long> ids = service.insertBulk(bulkRequest(), null).stream().map(response -> response.getEventId()).toList();
         Long first = ids.getFirst();
-        service.update(first, UpdateEventRequest.builder().queueAdmissionSize(7).build());
+        service.update(first, UpdateEventRequest.builder().queueAdmissionSize(7).build(), null);
         service.update(first, UpdateEventRequest.builder().queueAdmissionSize(9).build(), null);
         service.deleteBulk(DeleteEventBulkRequest.builder().eventIds(ids).build());
 
@@ -146,7 +169,7 @@ class EventManagementPolicyIntegrationTest {
         List<Long> originalPolicyIds = outbox.findAll().stream().map(EventPolicyOutbox::getOutboxId).toList();
 
         assertThatThrownBy(() -> new TransactionTemplate(transactions).executeWithoutResult(tx -> {
-            service.update(id, UpdateEventRequest.builder().status(EventStatus.CANCELLED).build());
+            service.update(id, UpdateEventRequest.builder().status(EventStatus.CANCELLED).build(), null);
             assertThat(outbox.count()).isEqualTo(3);
             throw new IllegalStateException("후속 작업 실패");
         })).isInstanceOf(IllegalStateException.class).hasMessage("후속 작업 실패");
@@ -154,6 +177,61 @@ class EventManagementPolicyIntegrationTest {
         assertThat(events.findById(id).orElseThrow().getStatus()).isEqualTo(EventStatus.ON_SALE);
         assertThat(outbox.findAll()).extracting(EventPolicyOutbox::getOutboxId)
                 .containsExactlyInAnyOrderElementsOf(originalPolicyIds);
+    }
+
+    @Test
+    void saleStartCannotBeMovedAfterSalesOpen() {
+        InsertEventBulkRequest request = bulkRequest();
+        LocalDateTime startedAt = LocalDateTime.of(2020, 1, 1, 10, 0);
+        request.getSchedules().getFirst().setSaleStartAt(startedAt);
+        Long id = service.insertBulk(request, null).getFirst().getEventId();
+        UpdateEventRequest update = UpdateEventRequest.builder().saleStartAt(LocalDateTime.of(2099, 1, 1, 10, 0)).build();
+
+        assertThatThrownBy(() -> service.update(id, update, null)).isInstanceOf(EventLayoutLockedException.class);
+        assertThat(events.findById(id).orElseThrow().getSaleStartAt()).isEqualTo(startedAt);
+        assertThat(policies(id)).hasSize(1);
+    }
+
+    @Test
+    void adminAreaAndSeatEditsAreAllowedBeforeSaleAndRejectedAfterSaleStarts() {
+        InsertEventBulkRequest request = bulkRequest();
+        request.setSchedules(List.of(schedule(LocalDateTime.of(2020, 2, 1, 18, 0), 100),
+                schedule(LocalDateTime.of(2099, 2, 1, 18, 0), 100)));
+        List<EventResponse> eventsForSale = service.insertBulk(request, null);
+        Seat started = createSeat(eventsForSale.getFirst().getEventId());
+        Seat upcoming = createSeat(eventsForSale.getLast().getEventId());
+        UpdateAreaRequest areaUpdate = UpdateAreaRequest.builder().price(15000).build();
+
+        assertThatThrownBy(() -> areaManagement.update(started.getArea().getAreaId(), areaUpdate))
+                .isInstanceOf(EventLayoutLockedException.class);
+        assertThatThrownBy(() -> seatManagement.update(seatPriceUpdate(started, upcoming)))
+                .isInstanceOf(EventLayoutLockedException.class);
+        assertThat(areas.findById(started.getArea().getAreaId()).orElseThrow().getPrice()).isEqualTo(10000);
+        assertThat(seats.findAll()).allSatisfy(seat -> assertThat(seat.getPrice()).isEqualTo(10000));
+
+        areaManagement.update(upcoming.getArea().getAreaId(), areaUpdate);
+        seatManagement.update(seatPriceUpdate(upcoming));
+
+        assertThat(areas.findById(upcoming.getArea().getAreaId()).orElseThrow().getPrice()).isEqualTo(15000);
+        assertThat(seats.findById(upcoming.getSeatId()).orElseThrow().getPrice()).isEqualTo(15000);
+    }
+
+    private Seat createSeat(Long eventId) {
+        return new TransactionTemplate(transactions).execute(status -> {
+            Event event = events.findById(eventId).orElseThrow();
+            Area area = areas.save(Area.builder().event(event).areaName("A").layoutKey("A")
+                    .grade(SeatGrade.VIP).price(10000).status(AreaStatus.ACTIVE).build());
+            return seats.save(Seat.builder().event(event).area(area).zone("A").seatRow(1).seatCol(1)
+                    .grade(SeatGrade.VIP).price(10000).status(SeatStatus.AVAILABLE).build());
+        });
+    }
+
+    private UpdateSeatRequest seatPriceUpdate(Seat... seatsToUpdate) {
+        return UpdateSeatRequest.builder()
+                .updateSeatAreaConfigs(Arrays.stream(seatsToUpdate)
+                        .map(seat -> UpdateSeatAreaConfig.builder().id(seat.getSeatId()).price(15000).build())
+                        .toList())
+                .build();
     }
 
     @Test

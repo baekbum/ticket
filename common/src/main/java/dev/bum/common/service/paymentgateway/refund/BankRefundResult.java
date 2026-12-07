@@ -1,8 +1,11 @@
 package dev.bum.common.service.paymentgateway.refund;
 
+import lombok.Builder;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+@Builder
 public record BankRefundResult(
         // 원거래 식별자.
         String pgPaymentId,

@@ -1,6 +1,8 @@
 package dev.bum.ticket_service.service.payment.refund;
 
+import dev.bum.common.service.paymentgateway.refund.PaymentRefundResult;
 import dev.bum.ticket_service.feign.paymentgateway.PaymentGatewayRefundApplicationClient;
+import dev.bum.ticket_service.service.payment.refund.PaymentRefundProcessService.GatewayCheckTarget;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -14,7 +16,7 @@ public class PaymentRefundReconciliationService {
     public enum Outcome { APPLIED, NOT_FOUND, REQUESTED, WITHDRAWN, NO_GATEWAY_PAYMENT }
 
     public Outcome reconcile(Long processId) {
-        var target = processes.gatewayCheckTarget(processId);
+        GatewayCheckTarget target = processes.gatewayCheckTarget(processId);
         if (target.alreadyApplied()) return Outcome.APPLIED;
         if (target.zeroRefund()) {
             processes.applyVerifiedGatewayRefund(processId, null);
@@ -24,7 +26,7 @@ public class PaymentRefundReconciliationService {
 
         // External lookup runs before the local reservation lock is acquired.
         String requestId = processId.toString();
-        var result = gateway.status(target.pgPaymentId(), requestId);
+        PaymentRefundResult result = gateway.status(target.pgPaymentId(), requestId);
         if (result == null) return Outcome.NOT_FOUND;
         if (!target.pgPaymentId().equals(result.pgPaymentId()) || !requestId.equals(result.refundRequestId())) {
             throw new IllegalStateException("PG 환불 조회 결과가 원래 신청과 일치하지 않습니다.");

@@ -1,8 +1,11 @@
 package dev.bum.payment_gateway_service.dto.bank;
 
+import lombok.Builder;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+@Builder
 public record BankDepositAcknowledgement(
         // PG가 DB 커밋을 끝낸 최초 입금 이벤트.
         String eventId,
@@ -25,8 +28,13 @@ public record BankDepositAcknowledgement(
 
         BankVirtualAccountDepositResponse bank = event.deposit();
 
-        return new BankDepositAcknowledgement(event.eventId(), bank.pgPaymentId(), bank.accountNumber(),
-                bank.amount(), bank.depositedAt());
+        return BankDepositAcknowledgement.builder()
+                .eventId(event.eventId())
+                .pgPaymentId(bank.pgPaymentId())
+                .accountNumber(bank.accountNumber())
+                .amount(bank.amount())
+                .depositedAt(bank.depositedAt())
+                .build();
     }
 
     // 다른 거래나 빈 성공 응답을 전달 완료로 인정하지 않는다.

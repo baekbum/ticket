@@ -52,15 +52,8 @@ dependencies {
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
-def querydslDir = 'src/main/generated'
-
 tasks.withType(JavaCompile).configureEach {
 	options.compilerArgs.add('-parameters')
-	options.getGeneratedSourceOutputDirectory().set(file(querydslDir))
-}
-
-clean {
-	delete file(querydslDir)
 }
 
 tasks.named('test') {

@@ -69,11 +69,11 @@ public class PaymentSnapshot {
         this.deliveryFeeAmount = deliveryFeeAmount == null ? 0 : deliveryFeeAmount;
         capturedAt = LocalDateTime.now();
         if (tickets != null)
-            tickets.forEach(ticket -> this.tickets.add(new PaymentSnapshotTicket(ticket)));
+            tickets.forEach(ticket -> this.tickets.add(PaymentSnapshotTicket.capture(ticket)));
 
         if (discounts != null)
             discounts.forEach(
-                    discount -> this.discounts.add(new PaymentSnapshotDiscount(discount)));
+                    discount -> this.discounts.add(PaymentSnapshotDiscount.capture(discount)));
     }
 
     // 티켓 목록 값을 반환한다.

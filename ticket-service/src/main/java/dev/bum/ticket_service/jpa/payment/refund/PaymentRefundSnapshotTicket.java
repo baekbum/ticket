@@ -8,6 +8,8 @@ import jakarta.persistence.*;
 import lombok.*;
 
 /** 환불 대상 티켓의 가격 스냅샷. */
+@Builder(access = AccessLevel.PRIVATE)
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 @Entity
 @Table(name = "payment_refund_snapshot_tickets")
 @Getter
@@ -39,11 +41,11 @@ public class PaymentRefundSnapshotTicket {
             Ticket ticket
     ) {
 
-        PaymentRefundSnapshotTicket result = new PaymentRefundSnapshotTicket();
-        result.snapshot = snapshot;
-        result.ticketId = ticket.getTicketId();
-        result.ticketPrice = ticket.getPrice() == null ? 0 : ticket.getPrice();
-        return result;
+        return PaymentRefundSnapshotTicket.builder()
+                .snapshot(snapshot)
+                .ticketId(ticket.getTicketId())
+                .ticketPrice(ticket.getPrice() == null ? 0 : ticket.getPrice())
+                .build();
     }
 
     // 외부 응답에 사용할 DTO로 변환한다.

@@ -28,25 +28,25 @@ public final class InquiryMapper {
 
     public static InquirySummaryResponse toSummaryResponse(Inquiry inquiry) {
 
-        return new InquirySummaryResponse(
-                inquiry.getId(),
-                inquiry.getRequesterId(),
-                inquiry.getCategory(),
-                inquiry.getTitle(),
-                inquiry.getStatus(),
-                inquiry.getCreatedAt(),
-                inquiry.getUpdatedAt()
-        );
+        return InquirySummaryResponse.builder()
+                .inquiryId(inquiry.getId())
+                .requesterId(inquiry.getRequesterId())
+                .category(inquiry.getCategory())
+                .title(inquiry.getTitle())
+                .status(inquiry.getStatus())
+                .createdAt(inquiry.getCreatedAt())
+                .updatedAt(inquiry.getUpdatedAt())
+                .build();
     }
 
     private static InquiryAnswerResponse toAnswerResponse(InquiryAnswer answer) {
 
-        return new InquiryAnswerResponse(
-                answer.getId(),
-                answer.getResponderId(),
-                answer.getContent(),
-                answer.getCreatedAt(),
-                answer.getUpdatedAt()
-        );
+        return InquiryAnswerResponse.builder()
+                .inquiryAnswerId(answer.getId())
+                .responderId(answer.getResponderId())
+                .content(answer.getContent())
+                .createdAt(answer.getCreatedAt())
+                .updatedAt(answer.getUpdatedAt())
+                .build();
     }
 }

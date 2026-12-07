@@ -1,5 +1,8 @@
 package dev.bum.payment_gateway_service.dto.bank;
 
+import lombok.Builder;
+
+@Builder
 public record BankVirtualAccountCancellationResult(
         // 거래·취소 작업에 고정된 멱등 식별자.
         String eventId,

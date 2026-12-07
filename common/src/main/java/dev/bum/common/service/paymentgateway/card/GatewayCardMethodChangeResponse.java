@@ -3,9 +3,12 @@ package dev.bum.common.service.paymentgateway.card;
 import dev.bum.common.service.paymentgateway.notification.CardPaymentNotification;
 import dev.bum.common.service.ticket.payment.enums.*;
 
+import lombok.Builder;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+@Builder
 public record GatewayCardMethodChangeResponse(
         // SWITCHED 또는 APPROVED. 불확실한 금융 결과는 성공 응답으로 만들지 않는다.
         String outcome,

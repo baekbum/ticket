@@ -12,6 +12,8 @@ import dev.bum.ticket_service.exception.area.AreaNotExistException;
 import dev.bum.ticket_service.jpa.event.event.Event;
 import dev.bum.ticket_service.jpa.event.event.EventJpaRepository;
 import dev.bum.ticket_service.jpa.event.event.EventRepositoryImpl;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -45,6 +47,9 @@ class AreaRepositoryImplTest {
 
     @Autowired
     private EventJpaRepository eventJpaRepository;
+
+    @Autowired
+    private EntityManager entityManager;
 
     private Event event;
 
@@ -185,6 +190,9 @@ class AreaRepositoryImplTest {
     @DisplayName("구역 정보 수정")
     void area_update() {
         Area saved = areaJpaRepository.save(area("S", SeatGrade.S, 90000));
+        entityManager.flush();
+        entityManager.clear();
+
         UpdateAreaRequest info = UpdateAreaRequest.builder()
                 .areaName("S-A")
                 .layoutKey("section-s-a")
@@ -195,6 +203,7 @@ class AreaRepositoryImplTest {
 
         Area response = areaRepository.update(saved.getAreaId(), info);
 
+        assertThat(entityManager.getLockMode(response)).isEqualTo(LockModeType.PESSIMISTIC_WRITE);
         assertThat(response.getAreaName()).isEqualTo("S-A");
         assertThat(response.getLayoutKey()).isEqualTo("section-s-a");
         assertThat(response.getGrade()).isEqualTo(SeatGrade.A);

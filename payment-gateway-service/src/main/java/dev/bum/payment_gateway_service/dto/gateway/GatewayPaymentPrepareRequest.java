@@ -5,9 +5,12 @@ import dev.bum.common.service.ticket.payment.enums.PaymentMethod;
 import dev.bum.payment_gateway_service.jpa.gateway.GatewayPaymentTerms;
 import jakarta.validation.constraints.*;
 
+import lombok.Builder;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+@Builder
 public record GatewayPaymentPrepareRequest(
         // 선택적 교차 검증 값. 이 값으로 가맹점을 인증하거나 선택하지 않는다.
         @Positive Long merchantId,

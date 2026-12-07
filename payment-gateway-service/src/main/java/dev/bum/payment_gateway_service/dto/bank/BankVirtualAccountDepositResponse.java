@@ -3,9 +3,12 @@ package dev.bum.payment_gateway_service.dto.bank;
 import dev.bum.common.service.ticket.payment.enums.BankCompany;
 import dev.bum.payment_gateway_service.jpa.virtualAccount.*;
 
+import lombok.Builder;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+@Builder
 public record BankVirtualAccountDepositResponse(
         // 입금된 계좌가 참조하는 PG 원거래.
         String pgPaymentId,
@@ -38,8 +41,16 @@ public record BankVirtualAccountDepositResponse(
     // 금융 사실을 불변 응답으로 복사한다.
     public static BankVirtualAccountDepositResponse from(DummyVirtualAccount account) {
 
-        return new BankVirtualAccountDepositResponse(account.getPgPaymentId(), account.getBankCompany(),
-                account.getBankName(), account.getAccountNumber(), account.getAmount(), account.getExpiresAt(),
-                account.getDepositorName(), account.getDepositedAt(), account.getStatus());
+        return BankVirtualAccountDepositResponse.builder()
+                .pgPaymentId(account.getPgPaymentId())
+                .bankCompany(account.getBankCompany())
+                .bankName(account.getBankName())
+                .accountNumber(account.getAccountNumber())
+                .amount(account.getAmount())
+                .expiresAt(account.getExpiresAt())
+                .depositorName(account.getDepositorName())
+                .depositedAt(account.getDepositedAt())
+                .status(account.getStatus())
+                .build();
     }
 }

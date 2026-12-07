@@ -46,8 +46,15 @@ public class BankVirtualAccountExpirationService {
             return false;
         }
 
-        BankExpirationEvent event = new BankExpirationEvent(pgPaymentId + ":EXPIRE:INITIAL", pgPaymentId,
-                account.getAccountNumber(), account.getBankCompany(), account.getAmount(), account.getExpiresAt(), now);
+        BankExpirationEvent event = BankExpirationEvent.builder()
+                .eventId(pgPaymentId + ":EXPIRE:INITIAL")
+                .pgPaymentId(pgPaymentId)
+                .accountNumber(account.getAccountNumber())
+                .bankCompany(account.getBankCompany())
+                .amount(account.getAmount())
+                .expiresAt(account.getExpiresAt())
+                .expiredAt(now)
+                .build();
         event.validate();
         account.expire();
         histories.saveAndFlush(DummyVirtualAccountPaymentHistory.expired(account));

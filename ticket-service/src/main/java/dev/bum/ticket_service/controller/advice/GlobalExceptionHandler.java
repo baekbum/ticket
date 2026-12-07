@@ -13,6 +13,7 @@ import dev.bum.ticket_service.exception.payment.GatewayCardPreparationUnconfirme
 import dev.bum.ticket_service.exception.payment.GatewayMethodChangeUnconfirmedException;
 import dev.bum.ticket_service.exception.payment.GatewayPaymentMethodChangedException;
 import dev.bum.ticket_service.exception.area.AreaLayoutAlreadyExistsException;
+import dev.bum.ticket_service.exception.event.EventLayoutLockedException;
 import dev.bum.ticket_service.exception.area.AreaDuplicateException;
 import dev.bum.ticket_service.exception.area.AreaNotExistException;
 import dev.bum.ticket_service.exception.event.EventDuplicateException;
@@ -111,6 +112,13 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(ErrorResponse.of(resolveDuplicateErrorCode(ex), ex.getMessage()));
+    }
+
+    @ExceptionHandler(EventLayoutLockedException.class)
+    public ResponseEntity<ErrorResponse> handleEventLayoutLockedException(EventLayoutLockedException ex) {
+
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ErrorResponse.of(ErrorCode.EVENT_LAYOUT_LOCKED, ex.getMessage()));
     }
 
     @ExceptionHandler(AreaLayoutAlreadyExistsException.class)

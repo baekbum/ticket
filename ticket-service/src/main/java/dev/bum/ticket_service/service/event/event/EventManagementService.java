@@ -39,6 +39,7 @@ public class EventManagementService {
     private final EventPosterService eventPosterService;
     // 공연 정책 업무 처리를 담당하는 서비스.
     private final EventPolicyOutboxService eventPolicyOutboxService;
+    private final EventLayoutGuard eventLayoutGuard;
 
     /**
      * 공통 공연 정보와 다중 회차 정보를 받아 여러 이벤트를 하나의 트랜잭션으로 등록한다.
@@ -100,38 +101,21 @@ public class EventManagementService {
     }
 
     /**
-     * 공연 정보 수정
-     * @param id
-     * @param info
-     * @return
-     */
-    @AuditLog(action = "EVENT_UPDATE", targetType = "EVENT")
-    public EventResponse update(Long id, UpdateEventRequest info) {
-
-        log.info("[UPDATE] Id : {}, Info : {}", id, info);
-        Event beforeEvent = repository.selectByIdForUpdate(id);
-        AuditDataMapper.setChangedData(beforeEvent, info, "description", "venueAddress", "posterUrl");
-        Event event = repository.update(id, info);
-        eventPolicyOutboxService.enqueue(event, false);
-
-        return event.toResponse();
-    }
-
-    /**
-     * 포스터 이미지를 포함해 공연 정보를 수정하고 기존 포스터 파일을 정리한다.
+     * 공연 정보를 수정하고, 새 포스터가 있으면 파일을 교체한다.
      */
     @AuditLog(action = "EVENT_UPDATE", targetType = "EVENT")
     public EventResponse update(Long id, UpdateEventRequest info, MultipartFile posterImage) {
 
-        log.info("[UPDATE WITH POSTER] Id : {}, Info : {}", id, info);
+        log.info("[UPDATE] Id : {}, Info : {}", id, info);
 
         Event event = repository.selectByIdForUpdate(id);
+        eventLayoutGuard.validateSaleStartChange(event, info.getSaleStartAt());
         AuditDataMapper.setChangedData(event, info, "description", "venueAddress", "posterUrl");
-        String previousPosterUrl = event.getPosterUrl();
-        String newPosterUrl = eventPosterService.saveForTransaction(posterImage, previousPosterUrl);
-
-        if (newPosterUrl != null) {
-            info.setPosterUrl(newPosterUrl);
+        if (posterImage != null && !posterImage.isEmpty()) {
+            String newPosterUrl = eventPosterService.saveForTransaction(posterImage, event.getPosterUrl());
+            if (newPosterUrl != null) {
+                info.setPosterUrl(newPosterUrl);
+            }
         }
 
         event.update(info);

@@ -3,9 +3,12 @@ package dev.bum.common.service.paymentgateway.card;
 import dev.bum.common.service.ticket.payment.enums.BankCompany;
 import jakarta.validation.constraints.*;
 
+import lombok.Builder;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+@Builder
 public record GatewayCardMethodChangeRequest(
         // 인증된 가맹점과 교차 검증하는 코드.
         Long merchantId,

@@ -5,6 +5,7 @@ import dev.bum.audit_service.ticketing.detection.jpa.TicketingDetectionLogJpaRep
 import dev.bum.audit_service.ticketing.detection.service.TicketingDetectionLogPersistenceService;
 import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationEntity;
 import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationRepository;
+import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationSanctionRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
@@ -231,6 +232,7 @@ class TicketingDetectionLogConsumerIntegrationTest {
     @Autowired TicketingDetectionLogPersistenceService persistenceService;
     @Autowired TicketingExplanationService explanations;
     @Autowired TicketingExplanationSanctionService sanctions;
+    @Autowired TicketingExplanationSanctionRepository sanctionRepository;
     @Autowired TicketingExplanationCancellationTargetService cancellationTargets;
 
     @Test
@@ -302,9 +304,27 @@ class TicketingDetectionLogConsumerIntegrationTest {
         insertLog(301L, buyer, TicketingDetectionType.CAPTCHA_ATTEMPT_LIMIT_REACHED, to);
 
         CustomPageResponse<TicketingDetectionLogListResponse> first = persistenceService.selectByCond(
-                new TicketingDetectionLogCondRequest(301L, " " + buyer + " ", null, type, from, to, 0, 2));
+                TicketingDetectionLogCondRequest.builder()
+                        .eventId(301L)
+                        .userId(" " + buyer + " ")
+                        .sessionKeyHash(null)
+                        .detectionType(type)
+                        .occurredFrom(from)
+                        .occurredTo(to)
+                        .page(0)
+                        .size(2)
+                        .build());
         CustomPageResponse<TicketingDetectionLogListResponse> second = persistenceService.selectByCond(
-                new TicketingDetectionLogCondRequest(301L, buyer, null, type, from, to, 1, 2));
+                TicketingDetectionLogCondRequest.builder()
+                        .eventId(301L)
+                        .userId(buyer)
+                        .sessionKeyHash(null)
+                        .detectionType(type)
+                        .occurredFrom(from)
+                        .occurredTo(to)
+                        .page(1)
+                        .size(2)
+                        .build());
 
         assertThat(first.getContent()).extracting(TicketingDetectionLogListResponse::id)
                 .containsExactly(secondAtUpperBound, firstAtUpperBound);
@@ -314,10 +334,28 @@ class TicketingDetectionLogConsumerIntegrationTest {
         assertThat(second.getPage().getNumber()).isEqualTo(1);
         String sessionKeyHash = persistenceService.selectById(secondAtUpperBound).sessionKeyHash();
         CustomPageResponse<TicketingDetectionLogListResponse> session = persistenceService.selectByCond(
-                new TicketingDetectionLogCondRequest(301L, buyer, sessionKeyHash, type, from, to, 0, 20));
+                TicketingDetectionLogCondRequest.builder()
+                        .eventId(301L)
+                        .userId(buyer)
+                        .sessionKeyHash(sessionKeyHash)
+                        .detectionType(type)
+                        .occurredFrom(from)
+                        .occurredTo(to)
+                        .page(0)
+                        .size(20)
+                        .build());
         assertThat(session.getContent()).extracting(TicketingDetectionLogListResponse::id).containsExactly(secondAtUpperBound);
         assertThatThrownBy(() -> persistenceService.selectByCond(
-                new TicketingDetectionLogCondRequest(301L, buyer, null, type, to, from, 0, 2)))
+                TicketingDetectionLogCondRequest.builder()
+                        .eventId(301L)
+                        .userId(buyer)
+                        .sessionKeyHash(null)
+                        .detectionType(type)
+                        .occurredFrom(to)
+                        .occurredTo(from)
+                        .page(0)
+                        .size(2)
+                        .build()))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         error -> assertThat(error.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
     }
@@ -552,6 +590,34 @@ class TicketingDetectionLogConsumerIntegrationTest {
         assertThat(previous.suspensionFailure()).isEqualTo("이전 계정 정지 실패");
         assertThat(previous.suspensionRequestedAt()).isNull();
         assertThat(SANCTION_CALLS).doesNotContain("cancel:405");
+    }
+
+    @Test
+    void concurrentSanctionRequestReturnsConflictWhileTheRowIsLocked() throws Exception {
+
+        String owner = UUID.randomUUID().toString();
+        String token = "Bearer admin-token";
+        long id = rejectedExplanation(owner);
+        long reservationId = 406L;
+        reservation(reservationId, 101L, owner, "PENDING_PAYMENT");
+        cancellationTargets.select(id, "admin", new SelectCancellationTarget(reservationId, null), token);
+        TicketingExplanationSanction.CancelReservation cancellation =
+                new TicketingExplanationSanction.CancelReservation(reservationId, null);
+        sanctions.cancelReservation(id, "admin", cancellation, token);
+
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            new TransactionTemplate(transactionManager).executeWithoutResult(ignored -> {
+                sanctionRepository.findLockedByCaseId(id).orElseThrow();
+
+                Future<?> contender = executor.submit(() ->
+                        assertThatThrownBy(() -> sanctions.cancelReservation(id, "other-admin", cancellation, token))
+                                .isInstanceOfSatisfying(ResponseStatusException.class, failure -> {
+                                    assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+                                    assertThat(failure.getReason()).contains("다른 관리자가 제재를 실행 중");
+                                }));
+                assertThat(contender).succeedsWithin(Duration.ofSeconds(5));
+            });
+        }
     }
 
     private long rejectedExplanation(String owner) throws Exception {

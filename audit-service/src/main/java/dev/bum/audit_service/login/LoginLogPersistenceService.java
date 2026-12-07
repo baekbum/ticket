@@ -5,15 +5,12 @@ import dev.bum.common.feign.dto.CustomPageResponse;
 import dev.bum.common.service.audit.dto.LoginLogCondRequest;
 import dev.bum.common.service.audit.dto.LoginLogResponse;
 import dev.bum.common.service.audit.dto.MyLoginLogResponse;
-import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -69,7 +66,7 @@ public class LoginLogPersistenceService {
                 makeSort(searchCond.getSort())
         );
 
-        Page<LoginLogResponse> page = repository.findAll(makeSpec(searchCond), pageRequest)
+        Page<LoginLogResponse> page = repository.selectByCond(searchCond, pageRequest)
                 .map(LoginLogEntity::toResponse);
 
         return CustomPageResponse.of(
@@ -99,12 +96,7 @@ public class LoginLogPersistenceService {
         );
         String normalizedLoginId = loginId.toLowerCase(Locale.ROOT);
         LocalDateTime occurredFrom = LocalDateTime.now().minusDays(normalizePeriodDays(periodDays));
-        Specification<LoginLogEntity> mine = (root, query, cb) -> cb.and(
-                cb.equal(cb.lower(root.get("loginId")), normalizedLoginId),
-                cb.greaterThanOrEqualTo(root.get("occurredAt"), occurredFrom)
-        );
-
-        Page<MyLoginLogResponse> result = repository.findAll(mine, pageRequest)
+        Page<MyLoginLogResponse> result = repository.selectMine(normalizedLoginId, occurredFrom, pageRequest)
                 .map(LoginLogEntity::toMyResponse);
 
         return CustomPageResponse.of(
@@ -114,57 +106,6 @@ public class LoginLogPersistenceService {
                 result.getTotalElements(),
                 result.getTotalPages()
         );
-    }
-
-    /**
-     * 검색 조건을 JPA 조회 조건으로 구성한다.
-     */
-    private Specification<LoginLogEntity> makeSpec(LoginLogCondRequest cond) {
-
-        return (root, query, cb) -> {
-            List<Predicate> predicates = new ArrayList<>();
-
-            if (cond.getOccurredFrom() != null) {
-                predicates.add(cb.greaterThanOrEqualTo(root.get("occurredAt"), cond.getOccurredFrom()));
-            }
-
-            if (cond.getOccurredTo() != null) {
-                predicates.add(cb.lessThanOrEqualTo(root.get("occurredAt"), cond.getOccurredTo()));
-            }
-
-            if (cond.getAuthId() != null) {
-                predicates.add(cb.equal(root.get("authId"), cond.getAuthId()));
-            }
-
-            if (StringUtils.hasText(cond.getLoginId())) {
-                predicates.add(cb.like(
-                        cb.lower(root.get("loginId")),
-                        "%" + cond.getLoginId().toLowerCase(Locale.ROOT) + "%"
-                ));
-            }
-
-            if (StringUtils.hasText(cond.getResult())) {
-                predicates.add(cb.equal(root.get("result"), LoginResult.valueOf(cond.getResult().toUpperCase())));
-            }
-
-            if (StringUtils.hasText(cond.getAuthMethod())) {
-                predicates.add(cb.equal(root.get("authMethod"), LoginAuthMethod.valueOf(cond.getAuthMethod().toUpperCase())));
-            }
-
-            if (StringUtils.hasText(cond.getIpAddress())) {
-                predicates.add(cb.like(root.get("ipAddress"), "%" + cond.getIpAddress() + "%"));
-            }
-
-            if (StringUtils.hasText(cond.getRequestId())) {
-                predicates.add(cb.equal(root.get("requestId"), cond.getRequestId()));
-            }
-
-            if (StringUtils.hasText(cond.getTraceId())) {
-                predicates.add(cb.equal(root.get("traceId"), cond.getTraceId()));
-            }
-
-            return cb.and(predicates.toArray(new Predicate[0]));
-        };
     }
 
     /**

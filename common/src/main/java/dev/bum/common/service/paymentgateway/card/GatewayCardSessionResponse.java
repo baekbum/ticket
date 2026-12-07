@@ -1,8 +1,11 @@
 package dev.bum.common.service.paymentgateway.card;
 
+import lombok.Builder;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 
+@Builder
 public record GatewayCardSessionResponse(
         // 세션을 발급한 거래의 소유 가맹점.
         Long merchantId,
@@ -33,5 +36,14 @@ public record GatewayCardSessionResponse(
     public String toString() {
 
         return "GatewayCardSessionResponse[pgPaymentId=" + pgPaymentId + ", paymentSession=REDACTED]";
+    }
+
+    public static class GatewayCardSessionResponseBuilder {
+
+        @Override
+        public String toString() {
+
+            return "GatewayCardSessionResponseBuilder[REDACTED]";
+        }
     }
 }

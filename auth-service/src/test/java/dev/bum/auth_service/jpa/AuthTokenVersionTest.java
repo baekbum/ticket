@@ -1,6 +1,7 @@
 package dev.bum.auth_service.jpa;
 
 import dev.bum.common.kafka.user.UserDtoForEvent;
+import dev.bum.common.kafka.user.UserDtoForEvent.UserDtoForEventBuilder;
 import dev.bum.common.service.user.user.enums.UserRole;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -12,14 +13,15 @@ class AuthTokenVersionTest {
     @ValueSource(strings = {"password", "reset", "role", "withdrawal", "blacklist"})
     void security_change_revokes_previous_version_once(String change) {
         Auth auth = Auth.builder().id(1L).userId("member").password("old-hash").role(UserRole.ROLE_USER).build();
-        UserDtoForEvent event = new UserDtoForEvent();
+        UserDtoForEventBuilder eventBuilder = UserDtoForEvent.builder();
         switch (change) {
-            case "password" -> event.setPassword("new-hash");
-            case "reset" -> { event.setPassword("new-hash"); event.setPasswordReset(true); }
-            case "role" -> event.setRole("ROLE_ADMIN");
-            case "withdrawal" -> event.setStatus("WITHDRAWN");
-            case "blacklist" -> event.setIsBlacklisted(true);
+            case "password" -> eventBuilder.password("new-hash");
+            case "reset" -> { eventBuilder.password("new-hash"); eventBuilder.passwordReset(true); }
+            case "role" -> eventBuilder.role("ROLE_ADMIN");
+            case "withdrawal" -> eventBuilder.status("WITHDRAWN");
+            case "blacklist" -> eventBuilder.isBlacklisted(true);
         }
+        UserDtoForEvent event = eventBuilder.build();
         auth.updateInfo(event);
         assertThat(auth.getTokenVersion()).isEqualTo(2L);
         auth.updateInfo(event);

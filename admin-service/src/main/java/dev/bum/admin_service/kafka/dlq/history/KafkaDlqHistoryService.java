@@ -3,18 +3,13 @@ package dev.bum.admin_service.kafka.dlq.history;
 import dev.bum.admin_service.kafka.dlq.dto.request.DlqMessageHandleHistoryCondRequest;
 import dev.bum.admin_service.kafka.dlq.dto.response.DlqMessageHandleHistoryResponse;
 
-import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
-import org.springframework.util.StringUtils;
 
-import java.util.ArrayList;
-import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -41,8 +36,8 @@ public class KafkaDlqHistoryService {
                 Sort.by(Sort.Direction.DESC, "handledAt").and(Sort.by(Sort.Direction.DESC, "id"))
         );
 
-        return repository.findAll(specificationOf(normalizedCond), pageable)
-                .map(DlqMessageHandleHistoryResponse::new);
+        return repository.selectByCond(normalizedCond, pageable)
+                .map(history -> DlqMessageHandleHistoryResponse.builder().history(history).build());
     }
 
     /**
@@ -52,59 +47,7 @@ public class KafkaDlqHistoryService {
 
         DlqMessageHandleHistory history = repository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("DLQ 처리 이력을 찾을 수 없습니다. id=" + id));
-        return new DlqMessageHandleHistoryResponse(history);
-    }
-
-    /**
-     * 검색 요청을 JPA 조회 조건으로 변환한다.
-     */
-    private Specification<DlqMessageHandleHistory> specificationOf(DlqMessageHandleHistoryCondRequest cond) {
-
-        return (root, query, criteriaBuilder) -> {
-            List<Predicate> predicates = new ArrayList<>();
-
-            if (StringUtils.hasText(cond.getDltTopic())) {
-                predicates.add(criteriaBuilder.equal(root.get("dltTopic"), cond.getDltTopic()));
-            }
-
-            if (cond.getPartitionNo() != null) {
-                predicates.add(criteriaBuilder.equal(root.get("partitionNo"), cond.getPartitionNo()));
-            }
-
-            if (cond.getMessageOffset() != null) {
-                predicates.add(criteriaBuilder.equal(root.get("messageOffset"), cond.getMessageOffset()));
-            }
-
-            if (StringUtils.hasText(cond.getMessageKey())) {
-                predicates.add(criteriaBuilder.like(root.get("messageKey"), "%" + cond.getMessageKey() + "%"));
-            }
-
-            if (StringUtils.hasText(cond.getAction())) {
-                predicates.add(criteriaBuilder.equal(root.get("action"), DlqMessageHandleAction.valueOf(cond.getAction())));
-            }
-
-            if (StringUtils.hasText(cond.getStatus())) {
-                predicates.add(criteriaBuilder.equal(root.get("status"), DlqMessageHandleStatus.valueOf(cond.getStatus())));
-            }
-
-            if (StringUtils.hasText(cond.getOperator())) {
-                predicates.add(criteriaBuilder.like(root.get("operator"), "%" + cond.getOperator() + "%"));
-            }
-
-            if (cond.getPayloadModified() != null) {
-                predicates.add(criteriaBuilder.equal(root.get("payloadModified"), cond.getPayloadModified()));
-            }
-
-            if (cond.getHandledFrom() != null) {
-                predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("handledAt"), cond.getHandledFrom()));
-            }
-
-            if (cond.getHandledTo() != null) {
-                predicates.add(criteriaBuilder.lessThanOrEqualTo(root.get("handledAt"), cond.getHandledTo()));
-            }
-
-            return criteriaBuilder.and(predicates.toArray(new Predicate[0]));
-        };
+        return DlqMessageHandleHistoryResponse.builder().history(history).build();
     }
 
     /**

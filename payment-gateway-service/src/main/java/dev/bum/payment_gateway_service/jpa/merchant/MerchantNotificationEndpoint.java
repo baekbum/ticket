@@ -2,6 +2,8 @@ package dev.bum.payment_gateway_service.jpa.merchant;
 
 import jakarta.persistence.*;
 import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
@@ -9,6 +11,8 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDateTime;
 
+@Builder(access = AccessLevel.PRIVATE)
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 @Entity
 @Table(name = "merchant_notification_endpoints", uniqueConstraints =
         @UniqueConstraint(name = "uk_merchant_notification_endpoints_target", columnNames = {"merchant_id", "target_key"}))
@@ -61,13 +65,13 @@ public class MerchantNotificationEndpoint {
             String ciphertext
     ) {
 
-        MerchantNotificationEndpoint endpoint = new MerchantNotificationEndpoint();
-        endpoint.merchant = merchant;
-        endpoint.targetKey = targetKey;
-        endpoint.changeDelivery(url, ciphertext);
-        endpoint.active = true;
-
-        return endpoint;
+        return MerchantNotificationEndpoint.builder()
+                .merchant(merchant)
+                .targetKey(targetKey)
+                .notificationUrl(url)
+                .serviceTokenCiphertext(ciphertext)
+                .active(true)
+                .build();
     }
 
     // 대상 키는 유지하고 이후 재시도부터 사용할 주소·인증값을 교체한다.

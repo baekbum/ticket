@@ -70,7 +70,15 @@ class FinancialSimulationResponseContractTest {
     }
 
     FinancialCardApproveRequest request(){
-        return new FinancialCardApproveRequest("PG-1","buyer",CardCompany.SHINHAN,"4111111111111111","123","password",
-                new BigDecimal("123.45"),LocalDateTime.of(2099,1,1,12,0));
+        return FinancialCardApproveRequest.builder()
+                .pgPaymentId("PG-1")
+                .buyerReference("buyer")
+                .cardCompany(CardCompany.SHINHAN)
+                .cardNumber("4111111111111111")
+                .cvc("123")
+                .cardPassword("password")
+                .amount(new BigDecimal("123.45"))
+                .expiresAt(LocalDateTime.of(2099,1,1,12,0))
+                .build();
     }
 }

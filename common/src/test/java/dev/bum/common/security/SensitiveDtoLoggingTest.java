@@ -1,9 +1,11 @@
 package dev.bum.common.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.bum.common.jwt.dto.TokenResponse;
 import dev.bum.common.kafka.user.UserDtoForEvent;
 import dev.bum.common.service.auth.dto.LoginRequest;
 import dev.bum.common.service.user.user.dto.*;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -15,6 +17,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class SensitiveDtoLoggingTest {
     private static final String PASSWORD = "test-only-password-marker!";
+
+    @Test
+    void token_builder_does_not_log_unbuilt_tokens() {
+        assertThat(TokenResponse.builder().accessToken(PASSWORD).refreshToken(PASSWORD).toString())
+                .doesNotContain(PASSWORD);
+    }
 
     @ParameterizedTest
     @MethodSource("sensitiveDtos")

@@ -62,7 +62,6 @@ public class GatewayBankNotificationCommands {
         }
 
         event.delivered(cancelled == null ? "APPLIED" : "RESERVATION_CANCELLED");
-        notifications.saveAndFlush(event);
     }
 
     /**

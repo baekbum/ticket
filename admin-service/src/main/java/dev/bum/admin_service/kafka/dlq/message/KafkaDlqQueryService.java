@@ -8,7 +8,6 @@ import dev.bum.admin_service.kafka.dlq.history.DlqMessageHandleHistoryJpaReposit
 import dev.bum.admin_service.kafka.dlq.support.DlqRecordCodec;
 
 import dev.bum.admin_service.config.KafkaDlqProperties;
-import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -19,7 +18,6 @@ import org.springframework.util.StringUtils;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -44,7 +42,10 @@ public class KafkaDlqQueryService {
     public List<DlqTopicResponse> topics() {
 
         return properties.getMappings().entrySet().stream().sorted(Map.Entry.comparingByKey())
-                .map(entry -> new DlqTopicResponse(entry.getKey(), entry.getValue())).toList();
+                .map(entry -> DlqTopicResponse.builder()
+                        .dltTopic(entry.getKey())
+                        .targetTopic(entry.getValue())
+                        .build()).toList();
     }
 
     /**
@@ -77,18 +78,7 @@ public class KafkaDlqQueryService {
         Sort sort = fromOffset == null ? Sort.by(Sort.Direction.DESC, "recordTimestamp", "id")
                 : Sort.by("messageOffset");
 
-        return repository.findAll((root, query, cb) -> {
-            List<Predicate> predicates = new ArrayList<>();
-            predicates.add(cb.equal(root.get("dltTopic"), dltTopic));
-
-            if (partition != null) predicates.add(cb.equal(root.get("partitionNo"), partition));
-
-            if (fromOffset != null) predicates.add(cb.greaterThanOrEqualTo(root.get("messageOffset"), fromOffset));
-
-            if (status != null) predicates.add(cb.equal(root.get("status"), status));
-
-            return cb.and(predicates.toArray(new Predicate[0]));
-        }, PageRequest.of(page == null ? 0 : Math.max(0, page), size == null || size <= 0 ? 20 : Math.min(size, 100), sort))
+        return repository.selectByCond(dltTopic, partition, fromOffset, status, PageRequest.of(page == null ? 0 : Math.max(0, page), size == null || size <= 0 ? 20 : Math.min(size, 100), sort))
                 .stream().map(this::summaryOf).toList();
     }
 
@@ -106,21 +96,27 @@ public class KafkaDlqQueryService {
                 ? historyRepository.findTopByDltTopicAndPartitionNoAndMessageOffsetOrderByHandledAtDesc(dltTopic, partition, offset)
                 : historyRepository.findById(message.getCurrentHistoryId());
 
-        return new DlqMessageDetailResponse(
-                dltTopic, partition, offset, targetTopic,
-                DlqRecordCodec.decode(message.getMessageKey()), DlqRecordCodec.decode(message.getPayload()),
-                DlqRecordCodec.base64(message.getPayload()), codec.responses(message.getHeadersJson()), occurredAt(message),
-                message.getStatus().name(),
-                history.map(h -> h.getAction().name()).orElse(null),
-                history.map(h -> h.getStatus().name()).orElse(null),
-                history.map(DlqMessageHandleHistory::getOperator).orElse(null),
-                history.map(DlqMessageHandleHistory::getReason).orElse(null),
-                history.map(DlqMessageHandleHistory::getErrorMessage).orElse(null),
-                history.map(DlqMessageHandleHistory::getHandledAt).orElse(null),
-                history.map(DlqMessageHandleHistory::isPayloadModified).orElse(false),
-                history.map(DlqMessageHandleHistory::getOriginalPayload).orElse(null),
-                history.map(DlqMessageHandleHistory::getModifiedPayload).orElse(null)
-        );
+        return DlqMessageDetailResponse.builder()
+                .dltTopic(dltTopic)
+                .partition(partition)
+                .offset(offset)
+                .targetTopic(targetTopic)
+                .messageKey(DlqRecordCodec.decode(message.getMessageKey()))
+                .payload(DlqRecordCodec.decode(message.getPayload()))
+                .payloadBase64(DlqRecordCodec.base64(message.getPayload()))
+                .headers(codec.responses(message.getHeadersJson()))
+                .occurredAt(occurredAt(message))
+                .processingStatus(message.getStatus().name())
+                .handleAction(history.map(h -> h.getAction().name()).orElse(null))
+                .handleStatus(history.map(h -> h.getStatus().name()).orElse(null))
+                .handledOperator(history.map(DlqMessageHandleHistory::getOperator).orElse(null))
+                .handleReason(history.map(DlqMessageHandleHistory::getReason).orElse(null))
+                .handleErrorMessage(history.map(DlqMessageHandleHistory::getErrorMessage).orElse(null))
+                .handledAt(history.map(DlqMessageHandleHistory::getHandledAt).orElse(null))
+                .payloadModified(history.map(DlqMessageHandleHistory::isPayloadModified).orElse(false))
+                .originalPayload(history.map(DlqMessageHandleHistory::getOriginalPayload).orElse(null))
+                .modifiedPayload(history.map(DlqMessageHandleHistory::getModifiedPayload).orElse(null))
+                .build();
     }
 
     /**
@@ -131,9 +127,16 @@ public class KafkaDlqQueryService {
         String payload = DlqRecordCodec.decode(message.getPayload());
         String preview = payload == null || payload.length() <= 160 ? payload : payload.substring(0, 160) + "...";
 
-        return new DlqMessageSummaryResponse(message.getDltTopic(), message.getPartitionNo(), message.getMessageOffset(),
-                DlqRecordCodec.decode(message.getMessageKey()), preview, codec.responses(message.getHeadersJson()),
-                occurredAt(message), message.getStatus().name());
+        return DlqMessageSummaryResponse.builder()
+                .dltTopic(message.getDltTopic())
+                .partition(message.getPartitionNo())
+                .offset(message.getMessageOffset())
+                .messageKey(DlqRecordCodec.decode(message.getMessageKey()))
+                .payloadPreview(preview)
+                .headers(codec.responses(message.getHeadersJson()))
+                .occurredAt(occurredAt(message))
+                .processingStatus(message.getStatus().name())
+                .build();
     }
 
     /**

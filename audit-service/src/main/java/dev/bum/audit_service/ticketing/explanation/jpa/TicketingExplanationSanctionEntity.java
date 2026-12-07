@@ -76,12 +76,22 @@ public class TicketingExplanationSanctionEntity {
     private String suspensionFailure;
 
     // 취소할 예매를 고정하고 접수 시각을 기록한다.
-    public TicketingExplanationSanctionEntity(TicketingExplanationEntity explanation, long reservationId, String actor) {
+    private TicketingExplanationSanctionEntity(TicketingExplanationEntity explanation, long reservationId, String actor) {
 
         this.explanation = explanation;
         this.reservationId = reservationId;
         requestedBy = actor;
         requestedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
+    }
+
+    // 예매 취소 제재 요청을 등록한다.
+    public static TicketingExplanationSanctionEntity request(
+            TicketingExplanationEntity explanation,
+            long reservationId,
+            String actor
+    ) {
+
+        return new TicketingExplanationSanctionEntity(explanation, reservationId, actor);
     }
 
     // 취소 완료 시각을 저장하고 해당 단계의 실패 메시지를 지운다.
@@ -103,17 +113,17 @@ public class TicketingExplanationSanctionEntity {
         boolean cancelled = cancellationCompletedAt != null;
         boolean legacyCompletedSuspension = suspensionRequestedAt == null && suspensionCompletedAt != null;
 
-        return new Result(
-                reservationId,
-                requestedBy,
-                requestedAt,
-                cancellationCompletedAt,
-                cancelled ? null : lastFailure,
-                suspendUntil,
-                legacyCompletedSuspension ? requestedBy : suspensionRequestedBy,
-                legacyCompletedSuspension ? requestedAt : suspensionRequestedAt,
-                suspensionCompletedAt,
-                cancelled && suspensionRequestedAt == null ? lastFailure : suspensionFailure
-        );
+        return Result.builder()
+                .reservationId(reservationId)
+                .cancellationRequestedBy(requestedBy)
+                .cancellationRequestedAt(requestedAt)
+                .cancellationCompletedAt(cancellationCompletedAt)
+                .cancellationFailure(cancelled ? null : lastFailure)
+                .suspendUntil(suspendUntil)
+                .suspensionRequestedBy(legacyCompletedSuspension ? requestedBy : suspensionRequestedBy)
+                .suspensionRequestedAt(legacyCompletedSuspension ? requestedAt : suspensionRequestedAt)
+                .suspensionCompletedAt(suspensionCompletedAt)
+                .suspensionFailure(cancelled && suspensionRequestedAt == null ? lastFailure : suspensionFailure)
+                .build();
     }
 }

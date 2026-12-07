@@ -3,9 +3,12 @@ package dev.bum.payment_gateway_service.dto.bank;
 import dev.bum.common.service.ticket.payment.enums.BankCompany;
 import dev.bum.payment_gateway_service.jpa.virtualAccount.*;
 
+import lombok.Builder;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+@Builder
 public record BankVirtualAccountCancelResponse(
         // 취소 계좌가 참조하는 PG 거래.
         String pgPaymentId,
@@ -52,8 +55,17 @@ public record BankVirtualAccountCancelResponse(
     // 은행 원장 사실만 복사하고 가맹점 업무 상태를 추정하지 않는다.
     public static BankVirtualAccountCancelResponse from(DummyVirtualAccount account) {
 
-        return new BankVirtualAccountCancelResponse(account.getPgPaymentId(), account.getBankCompany(),
-                account.getBankName(), account.getAccountNumber(), account.getAmount(), account.getExpiresAt(),
-                account.getStatus(), account.getDepositorName(), account.getDepositedAt(), account.getFailureReason());
+        return BankVirtualAccountCancelResponse.builder()
+                .pgPaymentId(account.getPgPaymentId())
+                .bankCompany(account.getBankCompany())
+                .bankName(account.getBankName())
+                .accountNumber(account.getAccountNumber())
+                .amount(account.getAmount())
+                .expiresAt(account.getExpiresAt())
+                .status(account.getStatus())
+                .depositorName(account.getDepositorName())
+                .depositedAt(account.getDepositedAt())
+                .reason(account.getFailureReason())
+                .build();
     }
 }

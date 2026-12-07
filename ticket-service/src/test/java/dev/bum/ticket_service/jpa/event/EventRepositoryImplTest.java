@@ -80,8 +80,9 @@ class EventRepositoryImplTest {
         Event event = eventRepository.insert(info);
         assertThat(event.getQueueAdmissionSize()).isEqualTo(1000);
 
-        eventRepository.update(event.getEventId(), UpdateEventRequest.builder().queueAdmissionSize(250).build());
-        eventRepository.update(event.getEventId(), UpdateEventRequest.builder().title("Updated Concert").build());
+        Event lockedEvent = eventRepository.selectByIdForUpdate(event.getEventId());
+        lockedEvent.update(UpdateEventRequest.builder().queueAdmissionSize(250).build());
+        lockedEvent.update(UpdateEventRequest.builder().title("Updated Concert").build());
         jpaRepository.flush();
 
         assertThat(eventRepository.selectById(event.getEventId()).toResponse().getQueueAdmissionSize()).isEqualTo(250);
@@ -94,8 +95,8 @@ class EventRepositoryImplTest {
         assertThatThrownBy(() -> eventRepository.insert(info)).isInstanceOf(IllegalArgumentException.class);
 
         Event existing = jpaRepository.findAll().getFirst();
-        assertThatThrownBy(() -> eventRepository.update(existing.getEventId(),
-                UpdateEventRequest.builder().queueAdmissionSize(-1).build()))
+        Event lockedEvent = eventRepository.selectByIdForUpdate(existing.getEventId());
+        assertThatThrownBy(() -> lockedEvent.update(UpdateEventRequest.builder().queueAdmissionSize(-1).build()))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -293,7 +294,8 @@ class EventRepositoryImplTest {
                 .ticketLimitScope(TicketLimitScope.PER_GROUP)
                 .build();
 
-        Event response = eventRepository.update(saved.getEventId(), info);
+        Event response = eventRepository.selectByIdForUpdate(saved.getEventId());
+        response.update(info);
 
         assertThat(response.getTitle()).isEqualTo("Updated BTS Concert");
         assertThat(response.getVenue()).isEqualTo("Updated Stadium");

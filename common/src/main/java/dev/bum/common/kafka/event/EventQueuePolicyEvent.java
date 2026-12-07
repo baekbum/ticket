@@ -1,6 +1,9 @@
 package dev.bum.common.kafka.event;
 
+import lombok.Builder;
+
 /** version은 Ticket의 영속 Outbox 번호다. 삭제도 DELETED 상태의 스냅샷으로 보존한다. */
+@Builder
 public record EventQueuePolicyEvent(
         // 공연 식별자.
         Long eventId,

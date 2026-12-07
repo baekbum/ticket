@@ -55,8 +55,14 @@ class GatewayRefundFeignTest {
                         }
                     })
                     .target(PaymentGatewayRefundApplicationClient.class, "http://127.0.0.1:" + server.getAddress().getPort());
-            GatewayPaymentRefundRequest request = new GatewayPaymentRefundRequest(1L, "owner", BigDecimal.TEN,
-                    BankCompany.KB, "1234567890", "환불자");
+            GatewayPaymentRefundRequest request = GatewayPaymentRefundRequest.builder()
+                    .merchantId(1L)
+                    .buyerReference("owner")
+                    .amount(BigDecimal.TEN)
+                    .refundBankCompany(BankCompany.KB)
+                    .refundAccountNumber("1234567890")
+                    .refundAccountHolder("환불자")
+                    .build();
 
             assertThatThrownBy(() -> client.refund("pg", "7", request)).isInstanceOf(FeignException.class);
             assertThat(calls).hasValue(1);

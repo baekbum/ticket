@@ -120,10 +120,17 @@ public class BankVirtualAccountDepositService {
             return;
         }
 
-        BankVirtualAccountDepositResponse bank = new BankVirtualAccountDepositResponse(account.getPgPaymentId(),
-                account.getBankCompany(), account.getBankName(), account.getAccountNumber(), account.getAmount(),
-                account.getExpiresAt(), account.getDepositorName(), account.getDepositedAt(),
-                VirtualAccountPaymentStatus.DEPOSITED);
+        BankVirtualAccountDepositResponse bank = BankVirtualAccountDepositResponse.builder()
+                .pgPaymentId(account.getPgPaymentId())
+                .bankCompany(account.getBankCompany())
+                .bankName(account.getBankName())
+                .accountNumber(account.getAccountNumber())
+                .amount(account.getAmount())
+                .expiresAt(account.getExpiresAt())
+                .depositorName(account.getDepositorName())
+                .depositedAt(account.getDepositedAt())
+                .status(VirtualAccountPaymentStatus.DEPOSITED)
+                .build();
         BankDepositEvent event = BankDepositEvent.from(bank);
         notifications.saveAndFlush(BankTransferOutbox.pending(BankTransferOutbox.Flow.BANK_DEPOSIT, event.eventId(),
                 account.getPgPaymentId(), json.convertValue(event, new TypeReference<>() { })));

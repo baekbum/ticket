@@ -96,7 +96,10 @@ class AuthServiceTest {
     @DisplayName("관리자 전용 로그인은 비밀번호 검증 후 관리자 토큰을 발급한다")
     void admin_login_success() {
         Auth admin = Auth.builder().id(1L).userId("admin").role(UserRole.ROLE_ADMIN).build();
-        TokenResponse tokens = new TokenResponse("admin-access", "admin-refresh");
+        TokenResponse tokens = TokenResponse.builder()
+                .accessToken("admin-access")
+                .refreshToken("admin-refresh")
+                .build();
         given(authRepository.findByUserId("admin")).willReturn(admin);
         given(tokenProvider.createToken("admin", "ROLE_ADMIN", 1L)).willReturn(tokens);
 
@@ -129,7 +132,10 @@ class AuthServiceTest {
     void login_success_and_return_tokens() {
         LoginRequest info = new LoginRequest("User01", "plain-password");
         Auth auth = auth("user01");
-        TokenResponse tokens = new TokenResponse("access-token", "refresh-token");
+        TokenResponse tokens = TokenResponse.builder()
+                .accessToken("access-token")
+                .refreshToken("refresh-token")
+                .build();
 
         given(authRepository.findByUserId("user01")).willReturn(auth);
 
@@ -167,7 +173,10 @@ class AuthServiceTest {
     void login_fail_with_redis_error() {
         LoginRequest info = new LoginRequest("user01", "plain-password");
         Auth auth = auth("user01");
-        TokenResponse tokens = new TokenResponse("access-token", "refresh-token");
+        TokenResponse tokens = TokenResponse.builder()
+                .accessToken("access-token")
+                .refreshToken("refresh-token")
+                .build();
 
         given(authRepository.findByUserId("user01")).willReturn(auth);
 
@@ -216,7 +225,10 @@ class AuthServiceTest {
     @DisplayName("Refresh Token으로 토큰 재발급 성공")
     void reissue_token_success() {
         String refreshToken = "refresh-token";
-        TokenResponse newTokens = new TokenResponse("new-access-token", "new-refresh-token");
+        TokenResponse newTokens = TokenResponse.builder()
+                .accessToken("new-access-token")
+                .refreshToken("new-refresh-token")
+                .build();
         Auth auth = auth("user01");
 
         given(tokenProvider.validateToken(refreshToken)).willReturn(true);
@@ -497,6 +509,9 @@ class AuthServiceTest {
         given(valueOperations.get("RT:user01")).willReturn("refresh-token");
         given(authRepository.findByUserId("user01")).willReturn(auth("user01"));
         given(tokenProvider.createToken("user01", "ROLE_USER", 1L))
-                .willReturn(new TokenResponse("new-access-token", "new-refresh-token"));
+                .willReturn(TokenResponse.builder()
+                        .accessToken("new-access-token")
+                        .refreshToken("new-refresh-token")
+                        .build());
     }
 }
