@@ -279,7 +279,7 @@ class GatewayVirtualAccountIssuanceIntegrationTest {
     void pgHistoryFailureRollsBackPgStateAndRetryRecoversTheCommittedBankAccount() throws Exception {
         String id = prepare("test-merchant-a", "PAY-PG-FAIL", PaymentMethod.BANK_TRANSFER);
         doThrow(new DataIntegrityViolationException("simulated PG history storage failure")).when(histories)
-                .saveAndFlush(argThat(history -> history.getOperationType() == GatewayPaymentOperation.ISSUE_ACCOUNT));
+                .save(argThat(history -> history.getOperationType() == GatewayPaymentOperation.ISSUE_ACCOUNT));
         issue("test-merchant-a", id, request()).andExpect(status().isServiceUnavailable());
         assertThat(accounts.count()).isEqualTo(1);
         assertThat(payments.findById(id).orElseThrow().getStatus()).isEqualTo(GatewayPaymentStatus.READY);

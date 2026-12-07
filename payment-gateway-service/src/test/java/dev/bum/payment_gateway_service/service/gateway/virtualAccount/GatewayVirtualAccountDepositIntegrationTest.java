@@ -691,7 +691,7 @@ class GatewayVirtualAccountDepositIntegrationTest {
         String id = issue("merchant-a", "PG-EXPIRE-ROLLBACK");
         expirations.expire(id, deadline.plusSeconds(1));
         doThrow(new DataIntegrityViolationException("PG expiration history failure")).when(histories)
-                .saveAndFlush(argThat(history -> history.getOperationType() == GatewayPaymentOperation.EXPIRE));
+                .save(argThat(history -> history.getOperationType() == GatewayPaymentOperation.EXPIRE));
         expirationDispatcher.retryPending();
         assertThat(payments.findById(id).orElseThrow().getStatus()).isEqualTo(GatewayPaymentStatus.WAITING_DEPOSIT);
         assertThat(expirationRow(id).getStatus()).isEqualTo("PENDING");

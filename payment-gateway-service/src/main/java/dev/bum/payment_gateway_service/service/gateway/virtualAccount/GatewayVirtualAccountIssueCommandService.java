@@ -97,7 +97,7 @@ public class GatewayVirtualAccountIssueCommandService {
 
         GatewayPaymentStatus beforeStatus = payment.getStatus();
         payment.waitForDeposit();
-        histories.saveAndFlush(GatewayPaymentHistory.accountIssued(payment, bank.accountNumber(), bank.bankName(),
+        histories.save(GatewayPaymentHistory.accountIssued(payment, bank.accountNumber(), bank.bankName(),
                 bank.status().name(), beforeStatus));
 
         return GatewayVirtualAccountPaymentIssueResponse.from(payment, bank);
