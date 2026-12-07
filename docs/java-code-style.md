@@ -1,6 +1,6 @@
 # Java 코드 스타일
 
-직접 작성한 `src/main/java` 코드에 적용한다. 테스트 픽스처에도 객체 생성 기준을 적용한다. Querydsl의 `src/main/generated` 코드는 생성기가 관리한다.
+직접 작성한 `src/main/java` 코드에 적용한다. 테스트 픽스처에도 객체 생성 기준을 적용한다. Querydsl Q 클래스는 Gradle의 `compileJava`에서 `src/main/generated`에 생성하며 Git으로 추적하지 않는다.
 
 ## 클래스 멤버 순서
 

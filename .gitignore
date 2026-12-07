@@ -5,6 +5,12 @@ build/
 !**/src/main/**/build/
 !**/src/test/**/build/
 
+# Querydsl generated sources
+**/src/main/generated/
+
+# Querydsl generated sources
+**/src/main/generated/
+
 ### STS ###
 .apt_generated
 .classpath
