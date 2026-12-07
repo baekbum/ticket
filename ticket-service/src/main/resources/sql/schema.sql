@@ -544,3 +544,53 @@ CREATE TABLE gateway_bank_cancellation_receipts (
     CONSTRAINT fk_gateway_bank_cancel_receipt_payment FOREIGN KEY (payment_no)
         REFERENCES payments(payment_no)
 );
+
+-- 소명, 공지, 예매, 쿠폰 및 가상계좌 입금에 관한 사용자 인앱 알림.
+CREATE TABLE IF NOT EXISTS in_app_notifications (
+    notification_id BIGSERIAL PRIMARY KEY,
+    recipient_user_id VARCHAR(50),
+    explanation_id BIGINT,
+    request_round INTEGER,
+    type VARCHAR(30) NOT NULL,
+    title VARCHAR(100) NOT NULL,
+    message_preview VARCHAR(255),
+    requested_at TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+    read_at TIMESTAMP(6) WITH TIME ZONE,
+
+    CONSTRAINT uk_in_app_notification_request UNIQUE (recipient_user_id, explanation_id, request_round),
+    CONSTRAINT chk_in_app_notification_recipient CHECK ((type = 'NOTICE') = (recipient_user_id IS NULL)),
+    CONSTRAINT chk_in_app_notification_explanation CHECK (
+        (type IN ('EXPLANATION_REQUESTED', 'REEXPLANATION_REQUESTED')
+            AND explanation_id IS NOT NULL AND request_round IS NOT NULL AND request_round > 0)
+        OR (type NOT IN ('EXPLANATION_REQUESTED', 'REEXPLANATION_REQUESTED')
+            AND explanation_id IS NULL AND request_round IS NULL)
+    ),
+    CONSTRAINT chk_in_app_notification_type CHECK (type IN (
+        'EXPLANATION_REQUESTED', 'REEXPLANATION_REQUESTED', 'NOTICE', 'RESERVATION_COMPLETED',
+        'COUPON_EXPIRY_REMINDER', 'COUPON_EXPIRED', 'DEPOSIT_EXPIRY_REMINDER', 'DEPOSIT_EXPIRED'
+    ))
+);
+
+CREATE INDEX IF NOT EXISTS idx_in_app_notification_recipient_latest
+    ON in_app_notifications (recipient_user_id, requested_at DESC, notification_id DESC);
+
+CREATE INDEX IF NOT EXISTS idx_in_app_notification_recipient_read
+    ON in_app_notifications (recipient_user_id, read_at);
+
+ALTER TABLE in_app_notifications ADD COLUMN IF NOT EXISTS source_key VARCHAR(200);
+ALTER TABLE in_app_notifications ALTER COLUMN recipient_user_id DROP NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_in_app_notification_source
+    ON in_app_notifications (source_key);
+
+-- 전체 공지의 읽음 상태는 사용자별로 보관한다.
+CREATE TABLE IF NOT EXISTS in_app_notification_reads (
+    notification_read_id BIGSERIAL PRIMARY KEY,
+    notification_id BIGINT NOT NULL,
+    user_id VARCHAR(50) NOT NULL,
+    read_at TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+
+    CONSTRAINT fk_in_app_notification_read_notification FOREIGN KEY (notification_id)
+        REFERENCES in_app_notifications(notification_id),
+    CONSTRAINT uk_in_app_notification_read_user UNIQUE (notification_id, user_id)
+);

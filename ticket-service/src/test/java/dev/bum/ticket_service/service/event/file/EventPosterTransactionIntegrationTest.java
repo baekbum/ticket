@@ -6,11 +6,14 @@ import dev.bum.common.service.ticket.event.event.dto.InsertEventCommonRequest;
 import dev.bum.common.service.ticket.event.event.dto.InsertEventScheduleRequest;
 import dev.bum.common.service.ticket.event.event.dto.UpdateEventRequest;
 import dev.bum.common.service.ticket.event.event.enums.EventStatus;
+import dev.bum.ticket_service.config.TimeConfig;
 import dev.bum.ticket_service.jpa.event.event.Event;
 import dev.bum.ticket_service.jpa.event.event.EventJpaRepository;
 import dev.bum.ticket_service.jpa.event.event.EventRepositoryImpl;
 import dev.bum.ticket_service.jpa.event.policy.EventPolicyOutboxJpaRepository;
 import dev.bum.ticket_service.service.event.event.EventManagementService;
+import dev.bum.ticket_service.service.event.event.EventLayoutGuard;
+import dev.bum.ticket_service.service.event.policy.EventPolicyOutboxService;
 import dev.bum.common.service.ticket.event.event.dto.EventResponse;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,7 +53,8 @@ import static org.mockito.Mockito.doThrow;
 
 @DataJpaTest(showSql = false)
 @ContextConfiguration(classes = EventPosterTransactionIntegrationTest.PersistenceConfig.class)
-@Import({dev.bum.ticket_service.service.event.policy.EventPolicyOutboxService.class, EventManagementService.class, EventPosterService.class, FileStorageService.class, EventRepositoryImpl.class})
+@Import({EventPolicyOutboxService.class, EventManagementService.class, EventPosterService.class, FileStorageService.class,
+        EventRepositoryImpl.class, EventLayoutGuard.class, TimeConfig.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class EventPosterTransactionIntegrationTest {
     @Configuration

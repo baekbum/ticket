@@ -24,8 +24,15 @@ class BankExpirationNotificationClientTest {
     MockRestServiceServer server;
     BankExpirationNotificationClient client;
     final String id = "20261112550e8400-e29b-41d4-a716-446655440000";
-    final BankExpirationEvent event = new BankExpirationEvent(id + ":EXPIRE:INITIAL", id, "1111-123456", BankCompany.KB,
-            new BigDecimal("100"), LocalDateTime.of(2026, 11, 12, 18, 0), LocalDateTime.of(2026, 11, 12, 18, 0, 1));
+    final BankExpirationEvent event = BankExpirationEvent.builder()
+            .eventId(id + ":EXPIRE:INITIAL")
+            .pgPaymentId(id)
+            .accountNumber("1111-123456")
+            .bankCompany(BankCompany.KB)
+            .amount(new BigDecimal("100"))
+            .expiresAt(LocalDateTime.of(2026, 11, 12, 18, 0))
+            .expiredAt(LocalDateTime.of(2026, 11, 12, 18, 0, 1))
+            .build();
 
     @BeforeEach void setup() {
         RestClient.Builder builder = RestClient.builder();
@@ -48,8 +55,15 @@ class BankExpirationNotificationClientTest {
     }
 
     @Test void anotherOriginalExpirationTimestampCannotCompleteDelivery() throws Exception {
-        BankExpirationEvent other = new BankExpirationEvent(event.eventId(), id, event.accountNumber(), event.bankCompany(),
-                event.amount(), event.expiresAt(), event.expiredAt().plusSeconds(1));
+        BankExpirationEvent other = BankExpirationEvent.builder()
+                .eventId(event.eventId())
+                .pgPaymentId(id)
+                .accountNumber(event.accountNumber())
+                .bankCompany(event.bankCompany())
+                .amount(event.amount())
+                .expiresAt(event.expiresAt())
+                .expiredAt(event.expiredAt().plusSeconds(1))
+                .build();
         server.expect(requestTo("http://pg/internal/financial-simulations/gateway/bank-expirations"))
                 .andRespond(withSuccess(json.writeValueAsString(BankExpirationAcknowledgement.of(other)), MediaType.APPLICATION_JSON));
         assertThatThrownBy(() -> client.send(event)).isInstanceOf(IllegalStateException.class);

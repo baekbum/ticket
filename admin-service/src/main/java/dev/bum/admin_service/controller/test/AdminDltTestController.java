@@ -53,13 +53,13 @@ public class AdminDltTestController {
         SendResult<byte[], byte[]> result = kafkaTemplate.send(record).join();
 
         RecordMetadata metadata = result.getRecordMetadata();
-        return ResponseEntity.ok(new DltTestPublishResponse(
-                metadata.topic(),
-                metadata.partition(),
-                metadata.offset(),
-                request.key(),
-                OffsetDateTime.now()
-        ));
+        return ResponseEntity.ok(DltTestPublishResponse.builder()
+                .dltTopic(metadata.topic())
+                .partition(metadata.partition())
+                .offset(metadata.offset())
+                .key(request.key())
+                .publishedAt(OffsetDateTime.now())
+                .build());
     }
 
     private byte[] textBytes(String value) {

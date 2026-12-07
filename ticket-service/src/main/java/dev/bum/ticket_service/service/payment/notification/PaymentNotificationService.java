@@ -16,7 +16,7 @@ public class PaymentNotificationService {
     /**
      * 공통 수신 API의 검증된 결제수단에 따라 로컬 처리 서비스를 선택한다.
      */
-    public Object receive(GatewayPaymentNotification notification) {
+    public GatewayPaymentNotificationResponse receive(GatewayPaymentNotification notification) {
 
         if (notification instanceof CardPaymentNotification card) {
             return cards.receive(card);

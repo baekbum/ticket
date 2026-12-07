@@ -23,8 +23,10 @@ class CheckoutServiceOrchestrationTest {
 
     @Test void managedCardToBankUsesTheSharedCandidateAndItsDirectionService() {
         CheckoutConfirmRequest request = CheckoutConfirmRequest.builder().paymentMethod(PaymentMethod.BANK_TRANSFER).build();
-        when(commands.findMethodChangeCandidate("owner", request)).thenReturn(new CheckoutTransactionService.MethodChangeCandidate(
-                PaymentMethod.CREDIT_CARD, PaymentMethod.BANK_TRANSFER));
+        when(commands.findMethodChangeCandidate("owner", request)).thenReturn(CheckoutTransactionService.MethodChangeCandidate.builder()
+                .sourceMethod(PaymentMethod.CREDIT_CARD)
+                .targetMethod(PaymentMethod.BANK_TRANSFER)
+                .build());
         PaymentResponse response = PaymentResponse.builder().method(PaymentMethod.BANK_TRANSFER).build();
         when(cardToBank.change("owner", "queue", request)).thenReturn(response);
 
@@ -36,8 +38,10 @@ class CheckoutServiceOrchestrationTest {
 
     @Test void managedBankToCardUsesTheSharedCandidateAndItsDirectionService() {
         CheckoutConfirmRequest request = CheckoutConfirmRequest.builder().paymentMethod(PaymentMethod.CREDIT_CARD).build();
-        when(commands.findMethodChangeCandidate("owner", request)).thenReturn(new CheckoutTransactionService.MethodChangeCandidate(
-                PaymentMethod.BANK_TRANSFER, PaymentMethod.CREDIT_CARD));
+        when(commands.findMethodChangeCandidate("owner", request)).thenReturn(CheckoutTransactionService.MethodChangeCandidate.builder()
+                .sourceMethod(PaymentMethod.BANK_TRANSFER)
+                .targetMethod(PaymentMethod.CREDIT_CARD)
+                .build());
         PaymentResponse response = PaymentResponse.builder().method(PaymentMethod.CREDIT_CARD).build();
         when(bankToCard.change("owner", "queue", request)).thenReturn(response);
 

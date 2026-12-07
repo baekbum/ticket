@@ -16,6 +16,7 @@ globalThis.window = window;
 globalThis.document = document;
 globalThis.sessionStorage = sessionStorage;
 globalThis.HTMLElement = dom.window.HTMLElement;
+globalThis.Node = dom.window.Node;
 globalThis.CustomEvent = dom.window.CustomEvent;
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 dom.window.scrollTo = () => {};
@@ -137,5 +138,70 @@ test('좌석 선택 팝업에서 세션 만료를 확인하면 메인 창으로 
       window.opener = null;
       mainDom.window.close();
     }
+  }
+});
+
+test('마이티켓에서 다른 소명 알림을 누르거나 같은 알림을 다시 누르면 해당 상세가 열린다', async () => {
+  window.history.replaceState({}, '', '/?page=myTicket');
+  sessionStorage.clear();
+  sessionStorage.setItem('ticksy.userName', '아이유');
+  sessionStorage.setItem('ticksy.accessToken', 'my-access-token');
+  const requestedAt = '2026-12-02T03:10:00Z';
+  const rows = [81, 82].map((id) => ({
+    id, eventId: id, detectionType: 'QUEUE_TOKEN_INVALID', detectedAt: requestedAt,
+    explanationRequestedAt: requestedAt, status: 'EXPLANATION_REQUESTED', currentRound: 1,
+  }));
+  const unread = new Set([1, 2]);
+  const readCalls = [];
+  const json = (data) => new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } });
+  window.fetch = async (url, options) => {
+    if (url === '/ticket/api/v1/notifications/unread') return json({ hasUnread: unread.size > 0 });
+    if (url === '/ticket/api/v1/notifications?page=0&size=5') return json({
+      content: rows.map((row, index) => ({
+        notificationId: index + 1, explanationId: row.id, type: 'EXPLANATION_REQUESTED',
+        title: `소명 요청 ${row.id}`, messagePreview: null, requestedAt, readAt: unread.has(index + 1) ? null : requestedAt,
+      })),
+    });
+    if (options.method === 'PUT' && url.endsWith('/read')) {
+      const id = Number(url.split('/').at(-2));
+      readCalls.push(id);
+      unread.delete(id);
+      return new Response(null, { status: 204 });
+    }
+    if (url === '/user/api/v1/select/me') return json({ userId: 'iu', name: '아이유' });
+    if (url === '/ticket/api/v1/coupon/me?filter=AVAILABLE') return json([]);
+    if (url.startsWith('/ticket/api/v1/reservation/select?')) return json({ content: [], page: { totalPages: 0 } });
+    if (url.startsWith('/audit/api/v1/ticketing-explanations/me?')) return json({ content: rows, page: { totalPages: 1 } });
+    if (url.startsWith('/audit/api/v1/ticketing-explanations/me/')) {
+      const id = Number(url.split('/').at(-1));
+      return json({ explanation: rows.find((row) => row.id === id), history: [], submissions: [] });
+    }
+    if (url.startsWith('/ticket/api/v1/event/select/id/')) {
+      return json({ title: `공연 ${url.split('/').at(-1)}` });
+    }
+    return new Response(null, { status: 404 });
+  };
+
+  const App = (await import(appModule())).default;
+  const root = createRoot(document.getElementById('root'));
+  try {
+    await act(async () => root.render(React.createElement(App)));
+
+    for (const index of [0, 1, 1]) {
+      await act(async () => document.querySelector('.header-notifications-trigger').click());
+      await act(async () => document.querySelectorAll('.header-notifications-item')[index].click());
+      assert.equal(window.location.search, `?page=myTicket&explanationId=${rows[index].id}`);
+      const dialog = document.querySelector('dialog.my-explanation-dialog[open]');
+      assert.ok(dialog);
+      assert.match(dialog.textContent, new RegExp(`회차 ${rows[index].eventId}`));
+
+      await act(async () => dialog.dispatchEvent(new window.Event('close')));
+      assert.equal(document.querySelector('.my-explanation-dialog'), null);
+    }
+
+    assert.deepEqual(readCalls, [1, 2]);
+    assert.equal(document.querySelector('.header-notifications-dot'), null);
+  } finally {
+    await act(async () => root.unmount());
   }
 });

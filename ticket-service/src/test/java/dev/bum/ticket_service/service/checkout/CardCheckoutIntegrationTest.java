@@ -51,6 +51,8 @@ import static org.mockito.Mockito.*;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class CardCheckoutIntegrationTest {
 
+    @MockitoBean dev.bum.ticket_service.service.notification.InAppNotificationService inAppNotifications;
+
     @DynamicPropertySource static void database(DynamicPropertyRegistry properties) {
         String url = System.getenv("CARD_CHECKOUT_TEST_POSTGRES_URL");
         if (url != null && !url.matches("jdbc:postgresql://127\\.0\\.0\\.1:\\d+/card_checkout_test")) throw new IllegalArgumentException("격리된 카드 테스트 DB만 사용합니다.");
@@ -109,14 +111,31 @@ class CardCheckoutIntegrationTest {
         when(gateway.cardSession(anyString(), any())).thenAnswer(inv -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             assertThat(payments.findByPaymentNo(number).orElseThrow().getPgPaymentId()).isEqualTo(pgId);
-            return new GatewayCardSessionResponse(1L, pgId, number, "owner", BigDecimal.valueOf(10000),
-                    "opaque-test-session", Instant.now().plusSeconds(300), true);
+            return GatewayCardSessionResponse.builder()
+                    .merchantId(1L)
+                    .pgPaymentId(pgId)
+                    .paymentNo(number)
+                    .buyerReference("owner")
+                    .amount(BigDecimal.valueOf(10000))
+                    .paymentSession("opaque-test-session")
+                    .expiresAt(Instant.now().plusSeconds(300))
+                    .canApprove(true)
+                    .build();
         });
     }
 
     GatewayPaymentPrepareResponse response(GatewayPaymentPrepareRequest request) {
-        return new GatewayPaymentPrepareResponse(pgId, 1L, number, "owner", PaymentMethod.CREDIT_CARD,
-                null, request.amount(), request.expiresAt(), "READY");
+        return GatewayPaymentPrepareResponse.builder()
+                .pgPaymentId(pgId)
+                .merchantId(1L)
+                .paymentNo(number)
+                .buyerReference("owner")
+                .paymentMethod(PaymentMethod.CREDIT_CARD)
+                .bankCompany(null)
+                .amount(request.amount())
+                .expiresAt(request.expiresAt())
+                .status("READY")
+                .build();
     }
 
 
@@ -138,8 +157,16 @@ class CardCheckoutIntegrationTest {
                 assertThat(request.buyerReference()).isEqualTo("owner");
                 assertThat(request.approvalAllowed()).isTrue();
                 assertThat(payments.findByPaymentNo(number).orElseThrow().getPgPaymentId()).isEqualTo(pgId);
-                result = new GatewayCardSessionResponse(1L,pgId,number,"owner",BigDecimal.valueOf(10000),
-                        "opaque-http-session",Instant.now().plusSeconds(300),true);
+                result = GatewayCardSessionResponse.builder()
+                        .merchantId(1L)
+                        .pgPaymentId(pgId)
+                        .paymentNo(number)
+                        .buyerReference("owner")
+                        .amount(BigDecimal.valueOf(10000))
+                        .paymentSession("opaque-http-session")
+                        .expiresAt(Instant.now().plusSeconds(300))
+                        .canApprove(true)
+                        .build();
             }
             calls.incrementAndGet();
             byte[] body = json.writeValueAsBytes(result);
@@ -202,24 +229,57 @@ class CardCheckoutIntegrationTest {
 
     @Test void wrongPrepareMetadataDoesNotBindAnUnrelatedPgPayment() {
         GatewayPaymentPrepareRequest request = commands.findPreparation("owner", number).request();
-        GatewayPaymentPrepareResponse wrong = new GatewayPaymentPrepareResponse(pgId,2L,number,"owner",
-                PaymentMethod.CREDIT_CARD,null,request.amount(),request.expiresAt(),"READY");
+        GatewayPaymentPrepareResponse wrong = GatewayPaymentPrepareResponse.builder()
+                .pgPaymentId(pgId)
+                .merchantId(2L)
+                .paymentNo(number)
+                .buyerReference("owner")
+                .paymentMethod(PaymentMethod.CREDIT_CARD)
+                .bankCompany(null)
+                .amount(request.amount())
+                .expiresAt(request.expiresAt())
+                .status("READY")
+                .build();
         assertThatThrownBy(() -> commands.prepared("owner", number, wrong)).isInstanceOf(IllegalStateException.class);
         assertThat(payments.findByPaymentNo(number).orElseThrow().getPgPaymentId()).isNull();
     }
 
     @Test void standardNotificationsRequireTheBoundPgIdAndCompleteTheLocalBookingIdempotently() {
         service.prepare("owner", number);
-        CardPaymentNotification event = new CardPaymentNotification(1, pgId+":APPROVE:INITIAL",1L,pgId,number,"owner",
-                PaymentMethod.CREDIT_CARD,PaymentStatus.PAID,BigDecimal.valueOf(10000),"CARD-1",CardCompany.SHINHAN,
-                "4111-****-****-1111",LocalDateTime.now());
+        CardPaymentNotification event = CardPaymentNotification.builder()
+                .version(1)
+                .eventId(pgId+":APPROVE:INITIAL")
+                .merchantId(1L)
+                .pgPaymentId(pgId)
+                .merchantPaymentNo(number)
+                .buyerReference("owner")
+                .paymentMethod(PaymentMethod.CREDIT_CARD)
+                .status(PaymentStatus.PAID)
+                .amount(BigDecimal.valueOf(10000))
+                .transactionId("CARD-1")
+                .cardCompany(CardCompany.SHINHAN)
+                .maskedCardNumber("4111-****-****-1111")
+                .approvedAt(LocalDateTime.now())
+                .build();
         assertThat(notifications.receive(event).outcome()).isEqualTo(CardPaymentNotificationResponse.Outcome.ACCEPTED);
         assertThat(notifications.receive(event).outcome()).isEqualTo(CardPaymentNotificationResponse.Outcome.ACCEPTED);
         assertThat(reservations.findById(reservationId).orElseThrow().getStatus()).isEqualTo(ReservationStatus.PAID);
         assertThat(tickets.findAll().getFirst().getStatus()).isEqualTo(TicketStatus.PAID);
-        CardPaymentNotification wrong = new CardPaymentNotification(1,"OTHER:APPROVE:INITIAL",1L,"OTHER",number,"owner",
-                PaymentMethod.CREDIT_CARD,PaymentStatus.PAID,BigDecimal.valueOf(10000),"CARD-1",CardCompany.SHINHAN,
-                "4111-****-****-1111",LocalDateTime.now());
+        CardPaymentNotification wrong = CardPaymentNotification.builder()
+                .version(1)
+                .eventId("OTHER:APPROVE:INITIAL")
+                .merchantId(1L)
+                .pgPaymentId("OTHER")
+                .merchantPaymentNo(number)
+                .buyerReference("owner")
+                .paymentMethod(PaymentMethod.CREDIT_CARD)
+                .status(PaymentStatus.PAID)
+                .amount(BigDecimal.valueOf(10000))
+                .transactionId("CARD-1")
+                .cardCompany(CardCompany.SHINHAN)
+                .maskedCardNumber("4111-****-****-1111")
+                .approvedAt(LocalDateTime.now())
+                .build();
         assertThatThrownBy(() -> notifications.receive(wrong)).isInstanceOf(IllegalArgumentException.class);
     }
 

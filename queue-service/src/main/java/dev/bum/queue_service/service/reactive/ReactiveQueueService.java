@@ -128,7 +128,10 @@ public class ReactiveQueueService {
         return logged("validate", request.eventId(), request.userId(),
                 () -> policies.validate(request.eventId(), true)
                         .then(active.validateActiveToken(request.eventId(), request.userId(), request.token()))
-                        .defaultIfEmpty(new QueueValidateResponse(false, "INVALID_QUEUE_TOKEN")));
+                        .defaultIfEmpty(QueueValidateResponse.builder()
+                                .allowed(false)
+                                .reason("INVALID_QUEUE_TOKEN")
+                                .build()));
     }
 
     /**
@@ -164,8 +167,11 @@ public class ReactiveQueueService {
     private Mono<QueueStatusResponse> sessionLimitResponse(Long eventId) {
 
         return waiting.waitingCount(eventId)
-                .map(count -> new QueueStatusResponse(
-                        eventId, STATUS_SESSION_LIMIT_CONFIRM_REQUIRED, null, count, null, null, null, null));
+                .map(count -> QueueStatusResponse.builder()
+                        .eventId(eventId)
+                        .status(STATUS_SESSION_LIMIT_CONFIRM_REQUIRED)
+                        .waitingCount(count)
+                        .build());
     }
 
     /**

@@ -28,6 +28,7 @@ dependencies {
 
 	// 공지사항/문의 영속화 및 목록 검색
 	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+	implementation 'org.springframework.kafka:spring-kafka'
 	implementation 'com.querydsl:querydsl-jpa:5.1.0:jakarta'
 	annotationProcessor 'com.querydsl:querydsl-apt:5.1.0:jakarta'
 	annotationProcessor 'jakarta.annotation:jakarta.annotation-api'
@@ -51,15 +52,8 @@ dependencies {
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
-def querydslDir = 'src/main/generated'
-
 tasks.withType(JavaCompile).configureEach {
 	options.compilerArgs.add('-parameters')
-	options.getGeneratedSourceOutputDirectory().set(file(querydslDir))
-}
-
-clean {
-	delete file(querydslDir)
 }
 
 tasks.named('test') {

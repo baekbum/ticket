@@ -18,7 +18,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -48,11 +47,8 @@ public class InquiryManagementService {
     ) {
 
         validatePage(page, size);
-        Specification<Inquiry> specification = Specification.where(statusEquals(status))
-                .and(categoryEquals(category))
-                .and(keywordContains(keyword));
-        Page<InquirySummaryResponse> result = inquiryRepository.findAll(
-                        specification,
+        Page<InquirySummaryResponse> result = inquiryRepository.selectByCond(
+                        status, category, keyword,
                         PageRequest.of(page, size, Sort.by(Sort.Direction.ASC, "createdAt", "id"))
                 )
                 .map(InquiryMapper::toSummaryResponse);
@@ -111,38 +107,6 @@ public class InquiryManagementService {
 
         return inquiryRepository.findById(inquiryId)
                 .orElseThrow(() -> new InquiryNotFoundException("존재하지 않는 문의입니다."));
-    }
-
-    /**
-     * 상태 일치 검색 조건을 구성한다.
-     */
-    private Specification<Inquiry> statusEquals(InquiryStatus status) {
-
-        return status == null ? null : (root, query, builder) -> builder.equal(root.get("status"), status);
-    }
-
-    /**
-     * 분류 일치 검색 조건을 구성한다.
-     */
-    private Specification<Inquiry> categoryEquals(InquiryCategory category) {
-
-        return category == null ? null : (root, query, builder) -> builder.equal(root.get("category"), category);
-    }
-
-    /**
-     * 검색어 포함 조건을 구성한다.
-     */
-    private Specification<Inquiry> keywordContains(String keyword) {
-
-        if (!StringUtils.hasText(keyword)) {
-            return null;
-        }
-        String pattern = "%" + keyword.trim().toLowerCase() + "%";
-        return (root, query, builder) -> builder.or(
-                builder.like(builder.lower(root.get("title")), pattern),
-                builder.like(builder.lower(root.get("content")), pattern),
-                builder.like(builder.lower(root.get("requesterId")), pattern)
-        );
     }
 
     /**

@@ -63,7 +63,7 @@ public class EventManagementController {
             @Valid @RequestBody UpdateEventRequest info
     ) {
 
-        return ResponseEntity.ok(eventManagementService.update(eventId, info));
+        return ResponseEntity.ok(eventManagementService.update(eventId, info, null));
     }
 
     @PutMapping(value = "/update/id/{eventId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

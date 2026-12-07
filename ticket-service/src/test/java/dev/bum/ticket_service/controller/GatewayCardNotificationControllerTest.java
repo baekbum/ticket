@@ -140,9 +140,21 @@ class GatewayCardNotificationControllerTest {
     }
 
     CardPaymentNotification event() {
-        return new CardPaymentNotification(1, pgId + ":APPROVE:INITIAL", 1L, pgId, "PAY-1", "buyer",
-                PaymentMethod.CREDIT_CARD, PaymentStatus.PAID, new BigDecimal("100"), "CARD-1",
-                CardCompany.SHINHAN, "4111-****-****-1111", LocalDateTime.of(2026, 11, 9, 12, 0));
+        return CardPaymentNotification.builder()
+                .version(1)
+                .eventId(pgId + ":APPROVE:INITIAL")
+                .merchantId(1L)
+                .pgPaymentId(pgId)
+                .merchantPaymentNo("PAY-1")
+                .buyerReference("buyer")
+                .paymentMethod(PaymentMethod.CREDIT_CARD)
+                .status(PaymentStatus.PAID)
+                .amount(new BigDecimal("100"))
+                .transactionId("CARD-1")
+                .cardCompany(CardCompany.SHINHAN)
+                .maskedCardNumber("4111-****-****-1111")
+                .approvedAt(LocalDateTime.of(2026, 11, 9, 12, 0))
+                .build();
     }
 
     CardPaymentSettlementResponse result(CardPaymentSettlementResponse.Outcome outcome, PaymentStatus status) {

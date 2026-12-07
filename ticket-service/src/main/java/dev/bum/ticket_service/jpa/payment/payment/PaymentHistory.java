@@ -65,7 +65,7 @@ public class PaymentHistory {
     private LocalDateTime occurredAt;
 
     // 전달받은 값으로 결제 객체를 초기화한다.
-    public PaymentHistory(
+    private PaymentHistory(
             Payment payment,
             PaymentHistoryType type,
             PaymentStatus before,
@@ -81,5 +81,11 @@ public class PaymentHistory {
         cancellationFeeAmountAfter = payment.getCancellationFeeAmount();
         this.reason = reason == null ? null : reason.substring(0, Math.min(1000, reason.length()));
         occurredAt = LocalDateTime.now();
+    }
+
+    // 결제 상태 전이 당시의 정보를 기록한다.
+    public static PaymentHistory record(Payment payment, PaymentHistoryType type, PaymentStatus before, String reason) {
+
+        return new PaymentHistory(payment, type, before, reason);
     }
 }

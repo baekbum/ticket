@@ -1,4 +1,5 @@
 import MyTicketPage from './MyTicketPage';
+import HeaderNotifications from './HeaderNotifications';
 import SearchResultsPage from './SearchResultsPage';
 import EventDescription from './EventDescription';
 import { readSearch, type SearchQuery } from './searchQuery';
@@ -883,6 +884,7 @@ function deleteCookie(name: string) {
 function App() {
   const [searchQuery, setSearchQuery] = useState(readSearch);
   const [page, setPage] = useState<Page>(() => getPageFromLocation());
+  const [myTicketViewKey, setMyTicketViewKey] = useState<number>(0);
   const [customerServiceTab, setCustomerServiceTab] = useState<CustomerServiceTab>(() => {
     const tab = new URLSearchParams(window.location.search).get('serviceTab');
     return tab === 'guide' || tab === 'faq' || tab === 'inquiry' ? tab : 'notice';
@@ -944,7 +946,9 @@ function App() {
       const nextServiceTab = searchParams.get('serviceTab');
       const nextGuideTab = searchParams.get('guideTab');
       setSearchQuery(readSearch());
-      setPage(getPageFromLocation());
+      const nextPage: Page = getPageFromLocation();
+      setPage(nextPage);
+      if (nextPage === 'myTicket') setMyTicketViewKey((current) => current + 1);
       setSelectedEventGroupCode(searchParams.get('eventGroupCode') || '');
       setCustomerServiceTab(
         nextServiceTab === 'guide' || nextServiceTab === 'faq' || nextServiceTab === 'inquiry'
@@ -991,13 +995,20 @@ function App() {
     return () => document.removeEventListener('keydown', closeOnEscape);
   }, [customAlert, dismissCustomAlert]);
 
-  function navigateToPage(nextPage: Page) {
+  function navigateToPage(nextPage: Page, explanationId?: number): void {
     if (nextPage !== 'search') {
       setSearchQuery((current) => ({ ...current, keyword: '', page: 0 }));
     }
     setPage(nextPage);
 
-    const nextUrl = getUrlForPage(nextPage);
+    let nextUrl: string = getUrlForPage(nextPage);
+    if (nextPage === 'myTicket' && explanationId !== undefined) {
+      const url: URL = new URL(nextUrl, window.location.href);
+      url.searchParams.set('explanationId', String(explanationId));
+      nextUrl = `${url.pathname}${url.search}${url.hash}`;
+      // 현재 URL과 같더라도 닫힌 소명 상세를 다시 연다.
+      setMyTicketViewKey((current) => current + 1);
+    }
     const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
 
     if (nextUrl === currentUrl) {
@@ -1103,6 +1114,7 @@ function App() {
           loginUserName={loginUserName}
           onLogout={logout}
           onNavigate={navigateToPage}
+          onOpenExplanation={(id) => navigateToPage('myTicket', id)}
           onNavigateToCustomerService={navigateToCustomerService}
         />
       )}
@@ -1126,7 +1138,7 @@ function App() {
           onNavigate={navigateToPage}
         />
       )}
-      {page === 'myTicket' && <MyTicketPage request={request} onWithdrawn={() => {
+      {page === 'myTicket' && <MyTicketPage key={myTicketViewKey} request={request} onWithdrawn={() => {
         clearLoginStorage();
         setLoginUserName('');
         navigateToPage('home');
@@ -1200,6 +1212,7 @@ function Header({
   loginUserName,
   onLogout,
   onNavigate,
+  onOpenExplanation,
   onNavigateToCustomerService,
 }: {
   searchQuery: SearchQuery;
@@ -1209,6 +1222,7 @@ function Header({
   loginUserName: string;
   onLogout: () => void;
   onNavigate: (page: Page) => void;
+  onOpenExplanation: (explanationId: number) => void;
   onNavigateToCustomerService: (tab: CustomerServiceTab, guideTab?: GuideTab) => void;
 }) {
   const [keyword, setKeyword] = useState(searchQuery.keyword);
@@ -1292,6 +1306,7 @@ function Header({
         >
           이용안내
         </button>
+        {loginUserName && <HeaderNotifications key={loginUserName} request={request} onOpenExplanation={onOpenExplanation} />}
       </div>
 
       <div className="brand-row">

@@ -43,17 +43,28 @@ public class GatewayCardApprovalCommandService {
         Merchant merchant = merchant(principal, request.merchantId());
         GatewayPayment payment = owned(principal, pgPaymentId);
         validateRequest(payment, request);
-        FinancialCardApproveRequest input = new FinancialCardApproveRequest(pgPaymentId, payment.getBuyerReference(),
-                request.cardCompany(), request.cardNumber(), request.cvc(), request.cardPassword(),
-                payment.getAmount(), payment.getExpiresAt());
+        FinancialCardApproveRequest input = FinancialCardApproveRequest.builder()
+                .pgPaymentId(pgPaymentId)
+                .buyerReference(payment.getBuyerReference())
+                .cardCompany(request.cardCompany())
+                .cardNumber(request.cardNumber())
+                .cvc(request.cvc())
+                .cardPassword(request.cardPassword())
+                .amount(payment.getAmount())
+                .expiresAt(payment.getExpiresAt())
+                .build();
         Optional<GatewayPaymentHistory> existing = approved(pgPaymentId);
 
         if (existing.isPresent()) {
             validateReplay(payment, existing.get(), request);
 
-            return new GatewayCardApprovalPreparation(input, response(payment, existing.get()),
-                    merchant.getStatus() == MerchantStatus.ACTIVE,
-                    merchant.getNotificationContract(), merchant.getNotificationTargetKey());
+            return GatewayCardApprovalPreparation.builder()
+                    .financialRequest(input)
+                    .replay(response(payment, existing.get()))
+                    .activeMerchant(merchant.getStatus() == MerchantStatus.ACTIVE)
+                    .notificationContract(merchant.getNotificationContract())
+                    .notificationTargetKey(merchant.getNotificationTargetKey())
+                    .build();
         }
 
         if (histories.findByPaymentPgPaymentIdAndOperationTypeAndOperationKey(pgPaymentId,
@@ -65,8 +76,13 @@ public class GatewayCardApprovalCommandService {
             throw new GatewayPaymentConflictException("새 카드 승인을 실행할 수 없는 PG 상태입니다.");
         }
 
-        return new GatewayCardApprovalPreparation(input, null, merchant.getStatus() == MerchantStatus.ACTIVE,
-                merchant.getNotificationContract(), merchant.getNotificationTargetKey());
+        return GatewayCardApprovalPreparation.builder()
+                .financialRequest(input)
+                .replay(null)
+                .activeMerchant(merchant.getStatus() == MerchantStatus.ACTIVE)
+                .notificationContract(merchant.getNotificationContract())
+                .notificationTargetKey(merchant.getNotificationTargetKey())
+                .build();
     }
 
     /**
@@ -298,11 +314,18 @@ public class GatewayCardApprovalCommandService {
         GatewayCardNotification notification = notifications.findByPaymentPgPaymentId(payment.getPgPaymentId())
                 .orElseThrow(FinancialProviderResponseException::new);
 
-        return new GatewayCardApprovalResponse(payment.getPgPaymentId(), payment.getMerchant().getMerchantId(),
-                payment.getMerchantPaymentNo(), payment.getBuyerReference(),
-                CardCompany.valueOf((String) history.getDetails().get("cardCompany")),
-                (String) history.getDetails().get("transactionId"), (String) history.getDetails().get("maskedCardNumber"),
-                payment.getAmount(), LocalDateTime.parse((String) history.getDetails().get("approvedAt")),
-                payment.getStatus(), notification.getStatus());
+        return GatewayCardApprovalResponse.builder()
+                .pgPaymentId(payment.getPgPaymentId())
+                .merchantId(payment.getMerchant().getMerchantId())
+                .paymentNo(payment.getMerchantPaymentNo())
+                .buyerReference(payment.getBuyerReference())
+                .cardCompany(CardCompany.valueOf((String) history.getDetails().get("cardCompany")))
+                .transactionId((String) history.getDetails().get("transactionId"))
+                .maskedCardNumber((String) history.getDetails().get("maskedCardNumber"))
+                .amount(payment.getAmount())
+                .approvedAt(LocalDateTime.parse((String) history.getDetails().get("approvedAt")))
+                .pgStatus(payment.getStatus())
+                .notificationStatus(notification.getStatus())
+                .build();
     }
 }

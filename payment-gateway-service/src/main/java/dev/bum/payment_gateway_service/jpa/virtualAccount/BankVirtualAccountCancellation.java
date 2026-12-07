@@ -2,6 +2,8 @@ package dev.bum.payment_gateway_service.jpa.virtualAccount;
 
 import jakarta.persistence.*;
 import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
@@ -11,6 +13,8 @@ import org.hibernate.type.SqlTypes;
 import java.time.LocalDateTime;
 import java.util.Map;
 
+@Builder(access = AccessLevel.PRIVATE)
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 @Entity
 @Table(name = "bank_virtual_account_cancellations")
 @Getter
@@ -44,10 +48,11 @@ public class BankVirtualAccountCancellation {
             Map<String, Object> result
     ) {
 
-        BankVirtualAccountCancellation receipt = new BankVirtualAccountCancellation();
-        receipt.pgPaymentId = pgPaymentId;
-        receipt.requestPayload = new java.util.LinkedHashMap<>(request);
-        receipt.resultPayload = new java.util.LinkedHashMap<>(result);
+        BankVirtualAccountCancellation receipt = BankVirtualAccountCancellation.builder()
+                .pgPaymentId(pgPaymentId)
+                .requestPayload(new java.util.LinkedHashMap<>(request))
+                .resultPayload(new java.util.LinkedHashMap<>(result))
+                .build();
 
         return receipt;
     }

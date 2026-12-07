@@ -19,6 +19,7 @@ import dev.bum.ticket_service.jpa.event.event.EventRepository;
 import dev.bum.ticket_service.service.event.event.EventManagementService;
 import dev.bum.ticket_service.service.event.file.EventPosterService;
 import dev.bum.ticket_service.service.event.policy.EventPolicyOutboxService;
+import dev.bum.ticket_service.service.event.event.EventLayoutGuard;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -58,6 +59,9 @@ class EventManagementServiceTest {
 
     @Mock
     private EventPolicyOutboxService eventPolicyOutboxService;
+
+    @Mock
+    private EventLayoutGuard eventLayoutGuard;
 
     @Test
     @DisplayName("다회차 이벤트 등록 시 공통 정보와 회차별 일정으로 여러 이벤트 생성")
@@ -140,14 +144,15 @@ class EventManagementServiceTest {
     @DisplayName("JSON 이벤트 수정")
     void update() {
         UpdateEventRequest info = updateRequest();
-        Event event = event(1L, "Updated Concert");
+        Event event = event(1L, "Original Concert");
 
-        given(repository.update(1L, info)).willReturn(event);
+        given(repository.selectByIdForUpdate(1L)).willReturn(event);
 
-        EventResponse response = eventManagementService.update(1L, info);
+        EventResponse response = eventManagementService.update(1L, info, null);
 
         assertThat(response.getTitle()).isEqualTo("Updated Concert");
-        then(repository).should().update(1L, info);
+        then(repository).should().selectByIdForUpdate(1L);
+        then(repository).shouldHaveNoMoreInteractions();
         then(eventPolicyOutboxService).should().enqueue(event, false);
     }
 
@@ -179,13 +184,12 @@ class EventManagementServiceTest {
         event.updatePosterUrl("/ticket/uploads/events/posters/1/old.png");
 
         given(repository.selectByIdForUpdate(1L)).willReturn(event);
-        given(eventPosterService.saveForTransaction(null, "/ticket/uploads/events/posters/1/old.png")).willReturn(null);
 
         EventResponse response = eventManagementService.update(1L, info, null);
 
         assertThat(response.getPosterUrl()).isEqualTo("/ticket/uploads/events/posters/1/old.png");
         assertThat(response.getTitle()).isEqualTo("Updated Concert");
-        then(eventPosterService).should().saveForTransaction(null, "/ticket/uploads/events/posters/1/old.png");
+        then(eventPosterService).shouldHaveNoInteractions();
         then(eventPolicyOutboxService).should().enqueue(event, false);
     }
 

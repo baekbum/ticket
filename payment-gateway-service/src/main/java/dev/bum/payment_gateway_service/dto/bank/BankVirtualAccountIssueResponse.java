@@ -4,9 +4,12 @@ import dev.bum.common.service.ticket.payment.enums.BankCompany;
 import dev.bum.payment_gateway_service.jpa.virtualAccount.DummyVirtualAccount;
 import dev.bum.payment_gateway_service.jpa.virtualAccount.VirtualAccountPaymentStatus;
 
+import lombok.Builder;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+@Builder
 public record BankVirtualAccountIssueResponse(
         // 원래 발급 요청의 PG 거래 식별자.
         String pgPaymentId,
@@ -33,8 +36,14 @@ public record BankVirtualAccountIssueResponse(
     // 영속 엔티티를 외부에 노출하지 않고 저장된 발급 결과를 반환한다.
     public static BankVirtualAccountIssueResponse from(DummyVirtualAccount account) {
 
-        return new BankVirtualAccountIssueResponse(account.getPgPaymentId(), account.getBankCompany(),
-                account.getBankName(), account.getAccountNumber(), account.getAmount(), account.getExpiresAt(),
-                account.getStatus());
+        return BankVirtualAccountIssueResponse.builder()
+                .pgPaymentId(account.getPgPaymentId())
+                .bankCompany(account.getBankCompany())
+                .bankName(account.getBankName())
+                .accountNumber(account.getAccountNumber())
+                .amount(account.getAmount())
+                .expiresAt(account.getExpiresAt())
+                .status(account.getStatus())
+                .build();
     }
 }

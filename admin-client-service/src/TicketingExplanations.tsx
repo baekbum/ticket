@@ -396,14 +396,15 @@ function DetailPopup({ id, onClose, onChanged, onOpenUser }: {
   </>;
 }
 
-export default function TicketingExplanations({ initialId, initialLogId, onClearInitialPopup, onOpenUser }: {
+export default function TicketingExplanations({ initialId, initialLogId, initialStatus, onClearInitialPopup, onOpenUser }: {
   initialId: number | null; initialLogId: number | null; onClearInitialPopup: () => void;
+  initialStatus: string;
   onOpenUser: (userId: string) => void;
 }) {
   const [popup, setPopup] = useState<Popup | null>(() => initialLogId != null ? { type: 'create', id: initialLogId }
     : initialId != null ? { type: 'detail', id: initialId } : null);
-  const [filters, setFilters] = useState(emptyFilters);
-  const [search, setSearch] = useState({ ...emptyFilters, page: 0 });
+  const [filters, setFilters] = useState(() => ({ ...emptyFilters, status: initialStatus }));
+  const [search, setSearch] = useState(() => ({ ...emptyFilters, status: initialStatus, page: 0 }));
   const [list, setList] = useState<Page | null>(null);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);

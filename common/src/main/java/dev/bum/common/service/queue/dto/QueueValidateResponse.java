@@ -1,7 +1,10 @@
 package dev.bum.common.service.queue.dto;
 
+import lombok.Builder;
+
 import java.time.Instant;
 
+@Builder
 public record QueueValidateResponse(
         // 요청 허용 여부.
         boolean allowed,

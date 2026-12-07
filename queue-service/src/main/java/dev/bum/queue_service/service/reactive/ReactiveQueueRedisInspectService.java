@@ -1,6 +1,7 @@
 package dev.bum.queue_service.service.reactive;
 
 import dev.bum.common.service.queue.dto.QueueRedisEntryResponse;
+import dev.bum.common.service.queue.dto.QueueRedisEntryResponse.QueueRedisEntryResponseBuilder;
 import dev.bum.common.service.queue.dto.QueueRedisInspectResponse;
 import dev.bum.common.service.queue.enums.QueueRedisInspectMode;
 import dev.bum.queue_service.service.QueueRedisKeys;
@@ -122,7 +123,7 @@ public class ReactiveQueueRedisInspectService {
         return tokenValue(tokenKey)
                 .flatMap(value -> ttl(tokenKey)
                         .map(ttl -> {
-                            var builder = QueueRedisEntryResponse.builder()
+                            QueueRedisEntryResponseBuilder builder = QueueRedisEntryResponse.builder()
                                     .key(key)
                                     .member(tuple.getValue())
                                     .token(tuple.getValue())

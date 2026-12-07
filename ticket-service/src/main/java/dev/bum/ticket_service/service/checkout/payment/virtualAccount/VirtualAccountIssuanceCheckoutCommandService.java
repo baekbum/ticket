@@ -51,15 +51,30 @@ public class VirtualAccountIssuanceCheckoutCommandService {
         Payment payment = locks.lock(paymentNo);
 
         if (payment.getGatewayBankCompany() == null) {
-            return new VirtualAccountIssuePreparation(null, null, false, payment.toResponse());
+            return VirtualAccountIssuePreparation.builder()
+                    .request(null)
+                    .pgPaymentId(null)
+                    .pending(false)
+                    .payment(payment.toResponse())
+                    .build();
         }
 
-        GatewayPaymentPrepareRequest request = new GatewayPaymentPrepareRequest(merchantId, paymentNo,
-                payment.getReservation().getUserId(), PaymentMethod.BANK_TRANSFER,
-                BigDecimal.valueOf(payment.getAmount()), payment.getGatewayExpiresAt(), payment.getGatewayBankCompany());
+        GatewayPaymentPrepareRequest request = GatewayPaymentPrepareRequest.builder()
+                .merchantId(merchantId)
+                .paymentNo(paymentNo)
+                .buyerReference(payment.getReservation().getUserId())
+                .paymentMethod(PaymentMethod.BANK_TRANSFER)
+                .amount(BigDecimal.valueOf(payment.getAmount()))
+                .expiresAt(payment.getGatewayExpiresAt())
+                .bankCompany(payment.getGatewayBankCompany())
+                .build();
 
-        return new VirtualAccountIssuePreparation(request, payment.getPgPaymentId(),
-                payment.isGatewayIssuePending(), payment.toResponse());
+        return VirtualAccountIssuePreparation.builder()
+                .request(request)
+                .pgPaymentId(payment.getPgPaymentId())
+                .pending(payment.isGatewayIssuePending())
+                .payment(payment.toResponse())
+                .build();
     }
 
     /**

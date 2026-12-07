@@ -65,8 +65,13 @@ public class KafkaDlqReplayService {
         } catch (JsonProcessingException e) {
             throw new IllegalArgumentException("수정 payload는 유효한 JSON 형식이어야 합니다.", e);
         }
-        return publish(new DlqMessageHandleRequest(request.getDltTopic(), request.getPartition(), request.getOffset(),
-                request.getOperator(), request.getReason()), DlqMessageHandleAction.MODIFIED_REPLAY, request.getModifiedPayload());
+        return publish(DlqMessageHandleRequest.builder()
+                .dltTopic(request.getDltTopic())
+                .partition(request.getPartition())
+                .offset(request.getOffset())
+                .operator(request.getOperator())
+                .reason(request.getReason())
+                .build(), DlqMessageHandleAction.MODIFIED_REPLAY, request.getModifiedPayload());
     }
 
     /**
@@ -145,7 +150,15 @@ public class KafkaDlqReplayService {
             DlqReplayAttempt attempt
     ) {
 
-        return new DlqMessageHandleResponse(result, request.getDltTopic(), request.getPartition(), request.getOffset(),
-                attempt.targetTopic(), DlqRecordCodec.decode(attempt.key()), request.getOperator(), request.getReason());
+        return DlqMessageHandleResponse.builder()
+                .result(result)
+                .dltTopic(request.getDltTopic())
+                .partition(request.getPartition())
+                .offset(request.getOffset())
+                .targetTopic(attempt.targetTopic())
+                .messageKey(DlqRecordCodec.decode(attempt.key()))
+                .operator(request.getOperator())
+                .reason(request.getReason())
+                .build();
     }
 }

@@ -14,6 +14,7 @@ import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import lombok.AccessLevel;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
@@ -79,6 +80,7 @@ public class Inquiry {
     private long version;
 
     // 전달받은 값으로 문의 객체를 초기화한다.
+    @Builder(access = AccessLevel.PRIVATE)
     private Inquiry(String requesterId, InquiryCategory category, String title, String content) {
 
         this.requesterId = requireText(requesterId, "문의 작성자 정보가 필요합니다.");
@@ -91,7 +93,12 @@ public class Inquiry {
     // 문의를 생성한다.
     public static Inquiry create(String requesterId, InquiryCategory category, String title, String content) {
 
-        return new Inquiry(requesterId, category, title, content);
+        return builder()
+                .requesterId(requesterId)
+                .category(category)
+                .title(title)
+                .content(content)
+                .build();
     }
 
     // 문의를 수정한다.

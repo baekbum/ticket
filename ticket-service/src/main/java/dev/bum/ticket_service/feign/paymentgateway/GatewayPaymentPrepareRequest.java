@@ -3,9 +3,12 @@ package dev.bum.ticket_service.feign.paymentgateway;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import dev.bum.common.service.ticket.payment.enums.PaymentMethod;
 import dev.bum.common.service.ticket.payment.enums.BankCompany;
+import lombok.Builder;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+@Builder
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record GatewayPaymentPrepareRequest(
         // 서버 설정의 가맹점 코드. 인증 수단으로 사용하지 않는다.

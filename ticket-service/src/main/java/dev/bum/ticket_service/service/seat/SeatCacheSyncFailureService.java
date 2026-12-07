@@ -9,13 +9,11 @@ import dev.bum.ticket_service.jpa.seat.cache.SeatCacheSyncFailureJpaRepository;
 import dev.bum.ticket_service.jpa.seat.cache.SeatCacheSyncFailureStatus;
 import dev.bum.ticket_service.jpa.seat.Seat;
 import dev.bum.ticket_service.jpa.seat.SeatJpaRepository;
-import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
@@ -25,7 +23,6 @@ import org.springframework.util.StringUtils;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -99,7 +96,7 @@ public class SeatCacheSyncFailureService {
                 normalizeSize(normalizedCond.getSize()),
                 Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by(Sort.Direction.DESC, "id"))
         );
-        Page<SeatCacheSyncFailure> page = repository.findAll(specificationOf(normalizedCond), pageable);
+        Page<SeatCacheSyncFailure> page = repository.selectByCond(normalizedCond, pageable);
         List<SeatCacheSyncFailureResponse> content = page.getContent()
                 .stream()
                 .map(this::responseOf)
@@ -145,7 +142,12 @@ public class SeatCacheSyncFailureService {
             }
 
             failure.resolve("현재 DB 상태 기준 Redis 좌석 캐시 보정 완료");
-            return new SeatCacheSyncFailureHandleResponse(failure.getId(), failure.getStatus().name(), failure.getRetryCount(), failure.getResolvedMessage());
+            return SeatCacheSyncFailureHandleResponse.builder()
+                    .id(failure.getId())
+                    .status(failure.getStatus().name())
+                    .retryCount(failure.getRetryCount())
+                    .message(failure.getResolvedMessage())
+                    .build();
         } catch (RuntimeException e) {
             failure.failRetry(e.getMessage());
             throw e;
@@ -164,7 +166,12 @@ public class SeatCacheSyncFailureService {
         }
 
         failure.discard("운영자 판단으로 Redis 보정 대상에서 제외");
-        return new SeatCacheSyncFailureHandleResponse(failure.getId(), failure.getStatus().name(), failure.getRetryCount(), failure.getResolvedMessage());
+        return SeatCacheSyncFailureHandleResponse.builder()
+                .id(failure.getId())
+                .status(failure.getStatus().name())
+                .retryCount(failure.getRetryCount())
+                .message(failure.getResolvedMessage())
+                .build();
     }
 
     /**
@@ -217,48 +224,24 @@ public class SeatCacheSyncFailureService {
     }
 
     /**
-     * 검색 요청을 JPA 조회 조건으로 변환한다.
-     */
-    private Specification<SeatCacheSyncFailure> specificationOf(SeatCacheSyncFailureCondRequest cond) {
-
-        return (root, query, criteriaBuilder) -> {
-            List<Predicate> predicates = new ArrayList<>();
-
-            if (StringUtils.hasText(cond.getOperation())) {
-                predicates.add(criteriaBuilder.equal(root.get("operation"), cond.getOperation()));
-            }
-
-            if (StringUtils.hasText(cond.getKeyPrefix())) {
-                predicates.add(criteriaBuilder.equal(root.get("keyPrefix"), cond.getKeyPrefix()));
-            }
-
-            if (StringUtils.hasText(cond.getStatus())) {
-                predicates.add(criteriaBuilder.equal(root.get("status"), SeatCacheSyncFailureStatus.valueOf(cond.getStatus())));
-            }
-
-            return criteriaBuilder.and(predicates.toArray(new Predicate[0]));
-        };
-    }
-
-    /**
      * 처리 정보를 응답 객체로 구성한다.
      */
     private SeatCacheSyncFailureResponse responseOf(SeatCacheSyncFailure failure) {
 
-        SeatCacheSyncFailureResponse response = new SeatCacheSyncFailureResponse();
-        response.setId(failure.getId());
-        response.setOperation(failure.getOperation());
-        response.setKeyPrefix(failure.getKeyPrefix());
-        response.setRedisKeys(failure.getRedisKeys());
-        response.setTargetValue(failure.getTargetValue());
-        response.setFailureMessage(failure.getFailureMessage());
-        response.setStatus(failure.getStatus().name());
-        response.setRetryCount(failure.getRetryCount());
-        response.setCreatedAt(failure.getCreatedAt());
-        response.setLastFailedAt(failure.getLastFailedAt());
-        response.setResolvedAt(failure.getResolvedAt());
-        response.setResolvedMessage(failure.getResolvedMessage());
-        return response;
+        return SeatCacheSyncFailureResponse.builder()
+                .id(failure.getId())
+                .operation(failure.getOperation())
+                .keyPrefix(failure.getKeyPrefix())
+                .redisKeys(failure.getRedisKeys())
+                .targetValue(failure.getTargetValue())
+                .failureMessage(failure.getFailureMessage())
+                .status(failure.getStatus().name())
+                .retryCount(failure.getRetryCount())
+                .createdAt(failure.getCreatedAt())
+                .lastFailedAt(failure.getLastFailedAt())
+                .resolvedAt(failure.getResolvedAt())
+                .resolvedMessage(failure.getResolvedMessage())
+                .build();
     }
 
     /**

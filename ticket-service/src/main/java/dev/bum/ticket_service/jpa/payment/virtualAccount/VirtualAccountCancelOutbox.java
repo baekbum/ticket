@@ -6,12 +6,16 @@ import dev.bum.ticket_service.feign.paymentgateway.GatewayAccountCancelRequest;
 import java.util.Objects;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+@Builder(access = AccessLevel.PRIVATE)
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 @Entity
 @Table(name = "virtual_account_cancel_outbox", indexes =
         @Index(name = "idx_va_cancel_outbox_ready", columnList = "status,next_attempt_at,outbox_id"),
@@ -103,18 +107,21 @@ public class VirtualAccountCancelOutbox {
             throw new IllegalArgumentException("신규 PG 가상계좌의 취소 작업만 등록할 수 있습니다.");
         }
 
-        VirtualAccountCancelOutbox outbox = new VirtualAccountCancelOutbox();
-        outbox.paymentNo = payment.getPaymentNo();
-        outbox.pgPaymentId = payment.getPgPaymentId();
-        outbox.bankCompany = payment.getGatewayBankCompany();
-        outbox.buyerReference = payment.getReservation().getUserId();
-        outbox.bankName = payment.getBankName();
-        outbox.accountNumber = payment.getAccountNumber();
-        outbox.amount = payment.getAmount();
-        outbox.status = VirtualAccountCancelOutboxStatus.PENDING;
-        outbox.createdAt = LocalDateTime.now();
-        outbox.nextAttemptAt = outbox.createdAt;
-        return outbox;
+        VirtualAccountCancelOutboxBuilder outbox = VirtualAccountCancelOutbox.builder()
+                .paymentNo(payment.getPaymentNo())
+                .pgPaymentId(payment.getPgPaymentId())
+                .bankCompany(payment.getGatewayBankCompany())
+                .buyerReference(payment.getReservation().getUserId())
+                .bankName(payment.getBankName())
+                .accountNumber(payment.getAccountNumber())
+                .amount(payment.getAmount())
+                .status(VirtualAccountCancelOutboxStatus.PENDING);
+
+        LocalDateTime createdAt = LocalDateTime.now();
+        return outbox
+                .createdAt(createdAt)
+                .nextAttemptAt(createdAt)
+                .build();
     }
 
     // 짧은 트랜잭션에서 전송을 선점한다. 임대 만료 후에도 원거래 멱등 키는 동일하다.
@@ -153,8 +160,13 @@ public class VirtualAccountCancelOutbox {
             throw new IllegalStateException("PG 계좌 발급 복구가 완료되지 않았습니다.");
         }
 
-        return new GatewayAccountCancelRequest(merchantId, buyerReference, BigDecimal.valueOf(amount),
-                bankCompany, accountNumber);
+        return GatewayAccountCancelRequest.builder()
+                .merchantId(merchantId)
+                .buyerReference(buyerReference)
+                .amount(BigDecimal.valueOf(amount))
+                .bankCompany(bankCompany)
+                .accountNumber(accountNumber)
+                .build();
     }
 
     // 접수와 최종 금융 결과를 구분한다. 늦은 접수 응답이나 실패가 최종 통보를 덮어쓰지 않는다.

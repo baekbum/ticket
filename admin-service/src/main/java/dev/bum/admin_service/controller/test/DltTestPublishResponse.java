@@ -1,7 +1,10 @@
 package dev.bum.admin_service.controller.test;
 
+import lombok.Builder;
+
 import java.time.OffsetDateTime;
 
+@Builder
 public record DltTestPublishResponse(
         // 실패 메시지가 저장된 DLT 토픽.
         String dltTopic,

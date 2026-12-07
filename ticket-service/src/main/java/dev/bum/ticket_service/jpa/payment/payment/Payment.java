@@ -236,7 +236,7 @@ public class Payment {
                                 .discounts(List.of())
                                 .build()
                         : snapshot;
-        this.process = new PaymentProcess(initialStage(this.status));
+        this.process = PaymentProcess.start(initialStage(this.status));
         record(PaymentHistoryType.CREATED, null, null);
     }
 
@@ -280,7 +280,7 @@ public class Payment {
     // 결제 처리에서 처리 이력을 기록한다.
     private void record(PaymentHistoryType type, PaymentStatus before, String reason) {
 
-        histories.add(new PaymentHistory(this, type, before, reason));
+        histories.add(PaymentHistory.record(this, type, before, reason));
     }
 
     // 외부 응답에 사용할 DTO로 변환한다.
@@ -317,10 +317,14 @@ public class Payment {
         this.status = PaymentStatus.WAITING_DEPOSIT;
 
         if (this.virtualAccountInfo == null) {
-            this.virtualAccountInfo = new VirtualAccountPaymentInfo();
+            this.virtualAccountInfo = VirtualAccountPaymentInfo.builder()
+                    .bankName(bankName)
+                    .accountNumber(accountNumber)
+                    .build();
+        } else {
+            this.virtualAccountInfo.issue(bankName, accountNumber);
         }
 
-        this.virtualAccountInfo.issue(bankName, accountNumber);
         this.expiresAt = expiresAt;
 
         process.move(PaymentProcessStage.WAITING_DEPOSIT, null);
@@ -346,8 +350,9 @@ public class Payment {
         gatewayExpiresAt = deadline;
         gatewayIssuePending = true;
         expiresAt = deadline;
-        virtualAccountInfo = new VirtualAccountPaymentInfo();
-        virtualAccountInfo.issue(bankCompany.getBankName(), null);
+        virtualAccountInfo = VirtualAccountPaymentInfo.builder()
+                .bankName(bankCompany.getBankName())
+                .build();
     }
 
     // 신규 카드의 PG 준비 의도를 최초 로컬 커밋에 고정한다. 기존 미연결 카드에는 소급하지 않는다.
@@ -472,9 +477,12 @@ public class Payment {
     public void completeDeposit(String depositorName, LocalDateTime paidAt) {
 
         if (this.virtualAccountInfo == null) {
-            this.virtualAccountInfo = new VirtualAccountPaymentInfo();
+            this.virtualAccountInfo = VirtualAccountPaymentInfo.builder()
+                    .depositorName(depositorName)
+                    .build();
+        } else {
+            this.virtualAccountInfo.deposit(depositorName);
         }
-        this.virtualAccountInfo.deposit(depositorName);
         complete(paidAt);
     }
 

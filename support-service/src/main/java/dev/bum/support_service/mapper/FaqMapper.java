@@ -10,9 +10,16 @@ public final class FaqMapper {
 
     public static FaqResponse toResponse(Faq faq) {
 
-        return new FaqResponse(
-                faq.getId(), faq.getQuestion(), faq.getAnswer(), faq.getCategory(), faq.getStatus(),
-                faq.getDisplayOrder(), faq.getAuthorId(), faq.getCreatedAt(), faq.getUpdatedAt()
-        );
+        return FaqResponse.builder()
+                .faqId(faq.getId())
+                .question(faq.getQuestion())
+                .answer(faq.getAnswer())
+                .category(faq.getCategory())
+                .status(faq.getStatus())
+                .displayOrder(faq.getDisplayOrder())
+                .authorId(faq.getAuthorId())
+                .createdAt(faq.getCreatedAt())
+                .updatedAt(faq.getUpdatedAt())
+                .build();
     }
 }

@@ -3,6 +3,7 @@ package dev.bum.payment_gateway_service.jpa.outbox;
 import dev.bum.payment_gateway_service.dto.bank.BankTransferDelivery;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
@@ -95,15 +96,28 @@ public class BankTransferOutbox {
             Map<String, Object> payload
     ) {
 
-        BankTransferOutbox event = new BankTransferOutbox();
-        event.flow = flow;
-        event.eventId = eventId;
-        event.pgPaymentId = pgPaymentId;
-        event.payload = new java.util.LinkedHashMap<>(payload);
-        event.status = "PENDING";
-        event.nextAttemptAt = LocalDateTime.now();
+        return builder()
+                .flow(flow)
+                .eventId(eventId)
+                .pgPaymentId(pgPaymentId)
+                .payload(payload)
+                .build();
+    }
 
-        return event;
+    @Builder(access = AccessLevel.PRIVATE)
+    private BankTransferOutbox(
+            Flow flow,
+            String eventId,
+            String pgPaymentId,
+            Map<String, Object> payload
+    ) {
+
+        this.flow = flow;
+        this.eventId = eventId;
+        this.pgPaymentId = pgPaymentId;
+        this.payload = new java.util.LinkedHashMap<>(payload);
+        this.status = "PENDING";
+        this.nextAttemptAt = LocalDateTime.now();
     }
 
     // 짧은 잠금 안에서 임대를 잡고 HTTP 전에는 트랜잭션을 끝낸다.
@@ -118,7 +132,14 @@ public class BankTransferOutbox {
         attempt++;
         leaseUntil = now.plusSeconds(60);
 
-        return new BankTransferDelivery(outboxId, flow, eventId, pgPaymentId, payload, attempt);
+        return BankTransferDelivery.builder()
+                .outboxId(outboxId)
+                .flow(flow)
+                .eventId(eventId)
+                .pgPaymentId(pgPaymentId)
+                .payload(payload)
+                .attempt(attempt)
+                .build();
     }
 
     // 지연된 이전 워커가 최신 결과를 덮어쓰지 못하게 한다.

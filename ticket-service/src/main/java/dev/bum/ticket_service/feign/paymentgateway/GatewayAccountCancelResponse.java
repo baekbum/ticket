@@ -1,8 +1,11 @@
 package dev.bum.ticket_service.feign.paymentgateway;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import lombok.Builder;
+
 import java.time.LocalDateTime;
 
+@Builder
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record GatewayAccountCancelResponse(
         // PG 원거래 식별자.

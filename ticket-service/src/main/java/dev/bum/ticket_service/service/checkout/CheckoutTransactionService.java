@@ -40,6 +40,7 @@ import dev.bum.ticket_service.service.seat.SeatCacheService;
 import dev.bum.ticket_service.jpa.event.event.Event;
 import dev.bum.ticket_service.service.event.event.EventBookingGuard;
 
+import lombok.Builder;
 import lombok.RequiredArgsConstructor;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -110,6 +111,7 @@ public class CheckoutTransactionService {
     private long merchantId = 1;
 
     // 한 번 조회한 원거래로 두 전환 방향을 동일하게 판단한다.
+    @Builder
     public record MethodChangeCandidate(
             PaymentMethod sourceMethod,
             PaymentMethod targetMethod
@@ -126,11 +128,13 @@ public class CheckoutTransactionService {
         }
     }
 
+    @Builder
     public record CardToBankPreparation(
             PaymentResponse payment,
             GatewayCardMethodChangeRequest request
     ) { }
 
+    @Builder
     public record BankToCardPreparation(
             PaymentResponse payment,
             GatewayBankMethodChangeRequest request
@@ -311,7 +315,10 @@ public class CheckoutTransactionService {
             return null;
         }
 
-        MethodChangeCandidate candidate = new MethodChangeCandidate(payment.getMethod(), request.getPaymentMethod());
+        MethodChangeCandidate candidate = MethodChangeCandidate.builder()
+                .sourceMethod(payment.getMethod())
+                .targetMethod(request.getPaymentMethod())
+                .build();
 
         return candidate.isCardToBank() || candidate.isBankToCard() ? candidate : null;
     }
@@ -327,7 +334,10 @@ public class CheckoutTransactionService {
 
         if (payment.getMethod() == PaymentMethod.CREDIT_CARD && attempt.getGatewaySwitchExpiresAt() != null
                 && attempt.getGatewaySwitchBankCompany() == null && request.getPaymentMethod() == PaymentMethod.CREDIT_CARD) {
-            return new BankToCardPreparation(payment.toResponse(), null);
+            return BankToCardPreparation.builder()
+                    .payment(payment.toResponse())
+                    .request(null)
+                    .build();
         }
 
         if (payment.getMethod() != PaymentMethod.BANK_TRANSFER || request.getPaymentMethod() != PaymentMethod.CREDIT_CARD
@@ -348,9 +358,15 @@ public class CheckoutTransactionService {
             attempt.planGatewayCardSwitch(attempt.getExpiresAt());
         }
 
-        return new BankToCardPreparation(payment.toResponse(),
-                new GatewayBankMethodChangeRequest(merchantId, userId,
-                        BigDecimal.valueOf(payment.getAmount()), attempt.getGatewaySwitchExpiresAt()));
+        return BankToCardPreparation.builder()
+                .payment(payment.toResponse())
+                .request(GatewayBankMethodChangeRequest.builder()
+                        .merchantId(merchantId)
+                        .buyerReference(userId)
+                        .amount(BigDecimal.valueOf(payment.getAmount()))
+                        .expiresAt(attempt.getGatewaySwitchExpiresAt())
+                        .build())
+                .build();
     }
 
     // 최초 전환 조건만 커밋한다. PG 조회·카드 승인 차단·수단 변경은 이 트랜잭션 밖에서 실행한다.
@@ -368,7 +384,10 @@ public class CheckoutTransactionService {
                 throw new IllegalArgumentException("최초 결제수단 전환 은행과 다릅니다.");
             }
 
-            return new CardToBankPreparation(payment.toResponse(), null);
+            return CardToBankPreparation.builder()
+                    .payment(payment.toResponse())
+                    .request(null)
+                    .build();
         }
 
         if (payment.getMethod() != PaymentMethod.CREDIT_CARD || payment.getGatewayExpiresAt() == null
@@ -377,7 +396,10 @@ public class CheckoutTransactionService {
         }
 
         if (payment.getStatus() == PaymentStatus.PAID) {
-            return new CardToBankPreparation(payment.toResponse(), null);
+            return CardToBankPreparation.builder()
+                    .payment(payment.toResponse())
+                    .request(null)
+                    .build();
         }
 
         if (payment.getStatus() != PaymentStatus.READY) {
@@ -405,8 +427,16 @@ public class CheckoutTransactionService {
             throw new IllegalArgumentException("진행 중인 전환의 최초 은행과 다릅니다. 같은 요청으로 다시 시도해주세요.");
         }
 
-        return new CardToBankPreparation(payment.toResponse(), new GatewayCardMethodChangeRequest(merchantId, userId,
-                BigDecimal.valueOf(payment.getAmount()), bank, attempt.getGatewaySwitchExpiresAt()));
+        return CardToBankPreparation.builder()
+                .payment(payment.toResponse())
+                .request(GatewayCardMethodChangeRequest.builder()
+                        .merchantId(merchantId)
+                        .buyerReference(userId)
+                        .amount(BigDecimal.valueOf(payment.getAmount()))
+                        .bankCompany(bank)
+                        .expiresAt(attempt.getGatewaySwitchExpiresAt())
+                        .build())
+                .build();
     }
 
     /**

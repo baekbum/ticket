@@ -1,7 +1,9 @@
 package dev.bum.payment_gateway_service.dto.gateway;
 
 import dev.bum.payment_gateway_service.dto.card.FinancialCardApproveRequest;
+import lombok.Builder;
 
+@Builder
 public record GatewayCardApprovalPreparation(
         // PG 트랜잭션 밖에서 전송할 카드사 입력.
         FinancialCardApproveRequest financialRequest,
@@ -25,5 +27,14 @@ public record GatewayCardApprovalPreparation(
     public String toString() {
 
         return "GatewayCardApprovalPreparation[REDACTED]";
+    }
+
+    public static class GatewayCardApprovalPreparationBuilder {
+
+        @Override
+        public String toString() {
+
+            return "GatewayCardApprovalPreparationBuilder[REDACTED]";
+        }
     }
 }

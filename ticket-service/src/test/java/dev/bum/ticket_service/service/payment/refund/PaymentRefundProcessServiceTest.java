@@ -114,13 +114,31 @@ class PaymentRefundProcessServiceTest {
         given(reservationJpaRepository.findByIdForUpdateNowait(1L)).willReturn(Optional.of(reservation));
         given(paymentRefundProcessJpaRepository.findById(1L)).willReturn(Optional.of(process));
         given(ticketJpaRepository.findAllByTicketIdIn(List.of(1L, 2L))).willReturn(List.of(first, second));
-        var command = new CardRefundCommand("pg-test", "1", BigDecimal.valueOf(250000));
-        var wrong = new PaymentRefundResult("pg-test", "1", command.amount(), "SUCCEEDED", LocalDateTime.now(), "wrong");
+        var command = CardRefundCommand.builder()
+                .pgPaymentId("pg-test")
+                .refundRequestId("1")
+                .amount(BigDecimal.valueOf(250000))
+                .build();
+        var wrong = PaymentRefundResult.builder()
+                .pgPaymentId("pg-test")
+                .refundRequestId("1")
+                .amount(command.amount())
+                .outcome("SUCCEEDED")
+                .completedAt(LocalDateTime.now())
+                .requestHash("wrong")
+                .build();
         assertThatThrownBy(() -> paymentRefundProcessService.applyVerifiedGatewayRefund(1L, wrong))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(process.getStatus()).isEqualTo(status);
 
-        var success = new PaymentRefundResult("pg-test", "1", command.amount(), "SUCCEEDED", LocalDateTime.now(), command.fingerprint());
+        var success = PaymentRefundResult.builder()
+                .pgPaymentId("pg-test")
+                .refundRequestId("1")
+                .amount(command.amount())
+                .outcome("SUCCEEDED")
+                .completedAt(LocalDateTime.now())
+                .requestHash(command.fingerprint())
+                .build();
         paymentRefundProcessService.applyVerifiedGatewayRefund(1L, success);
         paymentRefundProcessService.applyVerifiedGatewayRefund(1L, success);
         assertThat(process.getStatus()).isEqualTo(PaymentRefundProcessStatus.LOCAL_SUCCEEDED);
@@ -255,13 +273,15 @@ class PaymentRefundProcessServiceTest {
         given(reservationJpaRepository.findByIdForUpdateNowait(1L)).willReturn(Optional.of(reservation));
         given(paymentRefundProcessJpaRepository.findById(1L)).willReturn(Optional.of(process));
         given(ticketJpaRepository.findAllByTicketIdIn(List.of(1L))).willReturn(List.of(ticket));
-        given(paymentRefundHistoryJpaRepository.existsByPaymentRefundProcess(process, PaymentRefundHistoryType.LOCAL_APPLIED)).willReturn(true);
+        given(paymentRefundHistoryJpaRepository
+                .existsByPaymentRefundProcessAndEventType(process, PaymentRefundHistoryType.LOCAL_APPLIED)).willReturn(true);
 
         assertThatThrownBy(() -> paymentRefundProcessService.completeLocal(1L))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("이미 환불 이력이 저장된 환불 처리입니다.");
 
-        then(paymentRefundHistoryJpaRepository).should().existsByPaymentRefundProcess(process, PaymentRefundHistoryType.LOCAL_APPLIED);
+        then(paymentRefundHistoryJpaRepository).should()
+                .existsByPaymentRefundProcessAndEventType(process, PaymentRefundHistoryType.LOCAL_APPLIED);
         then(paymentRefundHistoryJpaRepository).shouldHaveNoMoreInteractions();
         assertThat(process.getStatus()).isEqualTo(PaymentRefundProcessStatus.LOCAL_FAILED);
     }

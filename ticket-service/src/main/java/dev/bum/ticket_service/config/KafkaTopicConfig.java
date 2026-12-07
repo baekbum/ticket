@@ -11,6 +11,18 @@ import org.springframework.kafka.config.TopicBuilder;
 public class KafkaTopicConfig {
 
     @Bean
+    public NewTopic inAppNotificationTopic(@Value("${topic.in-app-notification.name:in-app-notification}") String name) {
+        return TopicBuilder.name(name).partitions(3).replicas(1).build();
+    }
+
+    @Bean
+    public NewTopic inAppNotificationDeadLetterTopic(
+            @Value("${topic.in-app-notification.name:in-app-notification}") String name
+    ) {
+        return TopicBuilder.name(name + ".DLT").partitions(3).replicas(1).build();
+    }
+
+    @Bean
     public NewTopic eventQueuePolicyTopic(@Value("${topic.event-policy.name:event-queue-policy}") String name) {
 
         return TopicBuilder.name(name).partitions(3).replicas(1)

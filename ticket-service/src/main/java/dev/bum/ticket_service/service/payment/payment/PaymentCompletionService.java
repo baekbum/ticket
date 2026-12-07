@@ -12,9 +12,11 @@ import dev.bum.ticket_service.jpa.seat.Seat;
 import dev.bum.ticket_service.jpa.ticket.Ticket;
 import dev.bum.ticket_service.jpa.ticket.TicketRepository;
 import dev.bum.ticket_service.service.seat.SeatCacheService;
+import dev.bum.ticket_service.service.notification.InAppNotificationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -27,6 +29,7 @@ public class PaymentCompletionService {
     private final TicketRepository ticketRepository;
     // 좌석 캐시 업무 처리를 담당하는 서비스.
     private final SeatCacheService seatCacheService;
+    private final InAppNotificationService notifications;
 
     /**
      * 결제 처리에서 완료 상태로 변경하고 결과를 반영한다.
@@ -112,6 +115,8 @@ public class PaymentCompletionService {
         AuditDataMapper.setFieldChange("status", beforePaymentStatus, payment.getStatus());
 
         reservation.paid();
+        notifications.reservationCompleted(reservation.getUserId(), reservation.getReservationId(),
+                reservation.getEvent().getTitle(), Instant.now());
         for (Ticket ticket : tickets) {
             ticket.paid();
             ticket.getSeat().reserved();

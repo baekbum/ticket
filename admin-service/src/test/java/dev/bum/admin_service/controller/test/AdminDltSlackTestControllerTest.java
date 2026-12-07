@@ -76,16 +76,16 @@ class AdminDltSlackTestControllerTest {
         given(kafkaDltSlackNotifier.notifyDlt(anyConsumerRecord(), any(Exception.class), any(TopicPartition.class)))
                 .willReturn(true);
 
-        DltSlackTestRequest request = new DltSlackTestRequest(
-                "user-event",
-                "user-event.DLT",
-                0,
-                0,
-                10L,
-                "admin-dlt-slack-test",
-                "{\"test\":true}",
-                "관리자 DLT Slack 테스트"
-        );
+        DltSlackTestRequest request = DltSlackTestRequest.builder()
+                .originTopic("user-event")
+                .dltTopic("user-event.DLT")
+                .originPartition(0)
+                .dltPartition(0)
+                .offset(10L)
+                .key("admin-dlt-slack-test")
+                .payload("{\"test\":true}")
+                .exceptionMessage("관리자 DLT Slack 테스트")
+                .build();
 
         mockMvc.perform(post("/api/v1/manage/test/dlt/slack/send")
                         .contentType(APPLICATION_JSON)
@@ -107,16 +107,16 @@ class AdminDltSlackTestControllerTest {
         given(kafkaDltSlackProperties.isEnabled()).willReturn(true);
         given(kafkaDltSlackProperties.getWebhookUrl()).willReturn("");
 
-        DltSlackTestRequest request = new DltSlackTestRequest(
-                "user-event",
-                "user-event.DLT",
-                0,
-                0,
-                10L,
-                "admin-dlt-slack-test",
-                "{\"test\":true}",
-                "관리자 DLT Slack 테스트"
-        );
+        DltSlackTestRequest request = DltSlackTestRequest.builder()
+                .originTopic("user-event")
+                .dltTopic("user-event.DLT")
+                .originPartition(0)
+                .dltPartition(0)
+                .offset(10L)
+                .key("admin-dlt-slack-test")
+                .payload("{\"test\":true}")
+                .exceptionMessage("관리자 DLT Slack 테스트")
+                .build();
 
         mockMvc.perform(post("/api/v1/manage/test/dlt/slack/send")
                         .contentType(APPLICATION_JSON)

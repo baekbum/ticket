@@ -1,7 +1,10 @@
 package dev.bum.common.service.queue.dto;
 
+import lombok.Builder;
+
 import java.time.Instant;
 
+@Builder
 public record QueueStatusResponse(
         // 대기열을 적용하는 공연/이벤트 ID
         Long eventId,
@@ -31,15 +34,15 @@ public record QueueStatusResponse(
     // 현재 대기열 상태를 입장 요청 응답으로 변환한다.
     public QueueEnterResponse toEnterResponse() {
 
-        return new QueueEnterResponse(
-                eventId,
-                status,
-                rank,
-                waitingCount,
-                token,
-                expiresInSeconds,
-                estimatedEntryAt,
-                activeTokenExpiresAt
-        );
+        return QueueEnterResponse.builder()
+                .eventId(eventId)
+                .status(status)
+                .rank(rank)
+                .waitingCount(waitingCount)
+                .token(token)
+                .expiresInSeconds(expiresInSeconds)
+                .estimatedEntryAt(estimatedEntryAt)
+                .activeTokenExpiresAt(activeTokenExpiresAt)
+                .build();
     }
 }

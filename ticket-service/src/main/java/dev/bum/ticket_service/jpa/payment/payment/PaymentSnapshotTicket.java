@@ -20,9 +20,15 @@ public class PaymentSnapshotTicket {
     private int ticketPrice;
 
     // 전달받은 값으로 결제 티켓 스냅샷 객체를 초기화한다.
-    public PaymentSnapshotTicket(Ticket ticket) {
+    private PaymentSnapshotTicket(Ticket ticket) {
 
         ticketId = ticket.getTicketId();
         ticketPrice = ticket.getPrice() == null ? 0 : ticket.getPrice();
+    }
+
+    // 결제 시점의 티켓 가격을 캡처한다.
+    public static PaymentSnapshotTicket capture(Ticket ticket) {
+
+        return new PaymentSnapshotTicket(ticket);
     }
 }

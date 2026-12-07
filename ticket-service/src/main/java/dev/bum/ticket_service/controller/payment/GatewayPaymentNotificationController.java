@@ -24,7 +24,9 @@ public class GatewayPaymentNotificationController {
     }
 
     @PostMapping("/notifications")
-    public ResponseEntity<?> receive(@Valid @RequestBody GatewayPaymentNotification notification) {
+    public ResponseEntity<GatewayPaymentNotificationResponse> receive(
+            @Valid @RequestBody GatewayPaymentNotification notification
+    ) {
 
         return ResponseEntity.ok(notifications.receive(notification));
     }

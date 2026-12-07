@@ -212,7 +212,8 @@ public class SeatRepositoryImpl implements SeatRepository {
     public void update(UpdateSeatRequest info) {
 
         for (UpdateSeatAreaConfig config : info.getUpdateSeatAreaConfigs()) {
-            Seat seat = selectById(config.getId());
+            Seat seat = jpaRepository.findByIdForUpdate(config.getId())
+                    .orElseThrow(() -> new SeatNotExistException("해당 좌석 정보는 존재하지 않습니다."));
             seat.update(config);
         }
     }

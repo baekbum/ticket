@@ -130,15 +130,15 @@ public class TicketingExplanationCancellationTargetService {
 
     private ReservationCandidate candidate(ReservationResponse reservation) {
 
-        return new ReservationCandidate(
-                reservation.getReservationId(),
-                reservation.getOrderId(),
-                reservation.getEventTitle(),
-                reservation.getReservedDate(),
-                reservation.getTicketCount(),
-                reservation.getStatus(),
-                selectable(reservation)
-        );
+        return ReservationCandidate.builder()
+                .reservationId(reservation.getReservationId())
+                .orderId(reservation.getOrderId())
+                .eventTitle(reservation.getEventTitle())
+                .reservedDate(reservation.getReservedDate())
+                .ticketCount(reservation.getTicketCount())
+                .status(reservation.getStatus())
+                .selectable(selectable(reservation))
+                .build();
     }
 
     private ResponseStatusException selectionChanged() {

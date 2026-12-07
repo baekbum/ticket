@@ -102,9 +102,22 @@ class BankCancellationNotificationIntegrationTest {
     @Test
     void anotherMerchantIsRejectedBeforeLocalPaymentAccess() {
         var a = event("CANCELLED", "PG_MERCHANT_CANCELLED");
-        var other = new BankCancellationNotification(a.version(), a.eventId(), 2L, a.pgPaymentId(), a.merchantPaymentNo(),
-                a.buyerReference(), a.paymentMethod(), a.amount(), a.accountNumber(), a.bankCompany(), a.outcome(),
-                a.reason(), a.cancelledAt(), false);
+        var other = BankCancellationNotification.builder()
+                .version(a.version())
+                .eventId(a.eventId())
+                .merchantId(2L)
+                .pgPaymentId(a.pgPaymentId())
+                .merchantPaymentNo(a.merchantPaymentNo())
+                .buyerReference(a.buyerReference())
+                .paymentMethod(a.paymentMethod())
+                .amount(a.amount())
+                .accountNumber(a.accountNumber())
+                .bankCompany(a.bankCompany())
+                .outcome(a.outcome())
+                .reason(a.reason())
+                .cancelledAt(a.cancelledAt())
+                .fundsReturned(false)
+                .build();
         assertThatThrownBy(() -> service.receive(other)).isInstanceOf(AccessDeniedException.class);
         verifyNoInteractions(payments);
     }
@@ -139,8 +152,21 @@ class BankCancellationNotificationIntegrationTest {
 
     BankCancellationNotification event(String outcome, String reason) {
         String id = "20261110550e8400-e29b-41d4-a716-446655440000";
-        return new BankCancellationNotification(1, id + ":CANCEL:INITIAL", 1L, id, "PAY-1", "buyer",
-                PaymentMethod.BANK_TRANSFER, new BigDecimal("100"), "1111-123456", BankCompany.KB, outcome, reason,
-                outcome.equals("CANCELLED") ? LocalDateTime.of(2026, 11, 10, 15, 0) : null, false);
+        return BankCancellationNotification.builder()
+                .version(1)
+                .eventId(id + ":CANCEL:INITIAL")
+                .merchantId(1L)
+                .pgPaymentId(id)
+                .merchantPaymentNo("PAY-1")
+                .buyerReference("buyer")
+                .paymentMethod(PaymentMethod.BANK_TRANSFER)
+                .amount(new BigDecimal("100"))
+                .accountNumber("1111-123456")
+                .bankCompany(BankCompany.KB)
+                .outcome(outcome)
+                .reason(reason)
+                .cancelledAt(outcome.equals("CANCELLED") ? LocalDateTime.of(2026, 11, 10, 15, 0) : null)
+                .fundsReturned(false)
+                .build();
     }
 }

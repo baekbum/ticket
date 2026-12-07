@@ -44,7 +44,10 @@ public class CardCheckoutService {
         }
 
         GatewayCardSessionResponse session = gateway.cardSession(payment.getPgPaymentId(),
-                new GatewayCardSessionRequest(userId, payment.getStatus() == PaymentStatus.READY));
+                GatewayCardSessionRequest.builder()
+                        .buyerReference(userId)
+                        .approvalAllowed(payment.getStatus() == PaymentStatus.READY)
+                        .build());
 
         commands.validateSession(userId, paymentNo, session);
 

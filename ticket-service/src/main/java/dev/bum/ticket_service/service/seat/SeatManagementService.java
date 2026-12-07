@@ -6,6 +6,7 @@ import dev.bum.common.service.ticket.seat.enums.SeatCacheWarmUpMode;
 import dev.bum.common.service.ticket.seat.enums.SeatInsertMode;
 import dev.bum.common.service.ticket.seat.enums.SeatRedisInspectMode;
 import dev.bum.common.service.ticket.seat.vo.InsertSeatAreaConfig;
+import dev.bum.common.service.ticket.seat.vo.UpdateSeatAreaConfig;
 import dev.bum.ticket_service.audit.AuditLog;
 import dev.bum.ticket_service.exception.area.AreaNotExistException;
 import dev.bum.ticket_service.exception.seat.SeatLayoutAlreadyExistsException;
@@ -16,6 +17,7 @@ import dev.bum.ticket_service.jpa.event.event.EventRepository;
 import dev.bum.ticket_service.jpa.seat.Seat;
 import dev.bum.ticket_service.jpa.seat.SeatJpaRepository;
 import dev.bum.ticket_service.jpa.seat.SeatRepository;
+import dev.bum.ticket_service.service.event.event.EventLayoutGuard;
 
 import io.micrometer.observation.annotation.Observed;
 
@@ -35,6 +37,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 @Slf4j
 @Service
@@ -51,6 +54,7 @@ public class SeatManagementService {
     private final AreaJpaRepository areaJpaRepository;
     // 좌석 캐시 업무 처리를 담당하는 서비스.
     private final SeatCacheService seatCacheService;
+    private final EventLayoutGuard eventLayoutGuard;
 
     /**
      * 좌석 정보 등록 메서드
@@ -62,6 +66,7 @@ public class SeatManagementService {
         SeatInsertTarget target = resolveSingleTarget(info);
         SeatInsertMode mode = resolveMode(info.getMode());
 
+        requireInsertTargetsEditable(List.of(target), mode);
         validateExistingSeats(List.of(target), mode);
         deleteExistingSeatsIfNeeded(List.of(target), mode);
         insertSeats(info, mode);
@@ -79,6 +84,7 @@ public class SeatManagementService {
                 .map(event -> resolveGroupTarget(event, info.getAreaLayoutKey()))
                 .toList();
 
+        requireInsertTargetsEditable(targets, mode);
         validateExistingSeats(targets, mode);
         deleteExistingSeatsIfNeeded(targets, mode);
 
@@ -187,8 +193,13 @@ public class SeatManagementService {
         }
         List<SeatReadinessResponse.Area> areas = areaJpaRepository.findByEvent_EventIdIn(List.of(eventId)).stream()
                 .sorted(Comparator.comparing(Area::getAreaId))
-                .map(area -> new SeatReadinessResponse.Area(area.getAreaId(), area.getAreaName(), area.getLayoutKey(),
-                        area.getStatus(), seatsByArea.getOrDefault(area.getAreaId(), 0L)))
+                .map(area -> SeatReadinessResponse.Area.builder()
+                        .areaId(area.getAreaId())
+                        .areaName(area.getAreaName())
+                        .layoutKey(area.getLayoutKey())
+                        .status(area.getStatus())
+                        .seatCount(seatsByArea.getOrDefault(area.getAreaId(), 0L))
+                        .build())
                 .toList();
         int assignedSeats = (int) areas.stream().mapToLong(SeatReadinessResponse.Area::seatCount).sum();
         return new SeatReadinessResponse(seats.size(), seats.size() - assignedSeats, areas,
@@ -203,6 +214,7 @@ public class SeatManagementService {
     public void update(UpdateSeatRequest info) {
 
         log.info("[UPDATE] {}", info.toString());
+        requireSeatsEditable(info.getUpdateSeatAreaConfigs().stream().map(UpdateSeatAreaConfig::getId).toList());
         repository.update(info);
     }
 
@@ -246,6 +258,7 @@ public class SeatManagementService {
     public void delete(Long id) {
 
         log.info("[DELETE] SeatId : {}", id);
+        requireSeatsEditable(List.of(id));
         repository.delete(id);
     }
 
@@ -258,6 +271,7 @@ public class SeatManagementService {
 
         if (!info.getSeatIdList().isEmpty()) {
             log.info("[DELETE] {}", info);
+            requireSeatsEditable(info.getSeatIdList());
             repository.deleteByIdList(info.getSeatIdList());
         }
     }
@@ -270,6 +284,9 @@ public class SeatManagementService {
     public void deleteByAreaId(Long areaId) {
 
         log.info("[DELETE] AreaId : {}", areaId);
+        List<Long> eventIds = new ArrayList<>(seatJpaRepository.findEventIdsByAreaIds(List.of(areaId)));
+        areaJpaRepository.findEventIdByAreaId(areaId).ifPresent(eventIds::add);
+        eventLayoutGuard.requireEditable(eventIds);
         repository.deleteByAreaId(areaId);
     }
 
@@ -305,11 +322,37 @@ public class SeatManagementService {
                 .orElseThrow(() -> new AreaNotExistException("해당 구역 정보는 존재하지 않습니다."))
                 : null;
 
+        if (area != null && !area.getEvent().getEventId().equals(info.getEventId())) {
+            throw new IllegalArgumentException("요청한 구역이 해당 회차에 속하지 않습니다.");
+        }
+
         return SeatInsertTarget.builder()
                 .eventId(info.getEventId())
                 .areaId(info.getAreaId())
                 .areaName(area != null ? area.getAreaName() : "전체")
                 .build();
+    }
+
+    private void requireInsertTargetsEditable(List<SeatInsertTarget> targets, SeatInsertMode mode) {
+
+        List<Long> eventIds = new ArrayList<>(targets.stream().map(target -> target.eventId).toList());
+        if (mode == SeatInsertMode.REPLACE) {
+            List<Long> areaIds = targets.stream()
+                    .map(target -> target.areaId)
+                    .filter(Objects::nonNull)
+                    .toList();
+            if (!areaIds.isEmpty()) {
+                eventIds.addAll(seatJpaRepository.findEventIdsByAreaIds(areaIds));
+            }
+        }
+        eventLayoutGuard.requireEditable(eventIds);
+    }
+
+    private void requireSeatsEditable(List<Long> seatIds) {
+
+        if (!seatIds.isEmpty()) {
+            eventLayoutGuard.requireEditable(seatJpaRepository.findEventIdsBySeatIds(seatIds));
+        }
     }
 
     /**

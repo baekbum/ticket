@@ -41,3 +41,25 @@ subprojects {
 		useJUnitPlatform()
 	}
 }
+
+configure([
+		project(':admin-service'),
+		project(':audit-service'),
+		project(':payment-gateway-service'),
+		project(':support-service'),
+		project(':ticket-service'),
+		project(':user-service')
+]) {
+	apply plugin: 'idea'
+
+	def querydslDir = layout.projectDirectory.dir('src/main/generated')
+
+	tasks.named('compileJava', JavaCompile) {
+		options.generatedSourceOutputDirectory.set(querydslDir)
+	}
+
+	idea.module {
+		sourceDirs += querydslDir.asFile
+		generatedSourceDirs += querydslDir.asFile
+	}
+}

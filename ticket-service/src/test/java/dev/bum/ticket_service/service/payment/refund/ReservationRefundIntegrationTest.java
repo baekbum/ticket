@@ -114,7 +114,11 @@ class ReservationRefundIntegrationTest {
         assertThatThrownBy(() -> commands.findSanction(reservationId, caseId, "another-user")).isInstanceOf(AccessDeniedException.class);
         verifyNoInteractions(gateway);
 
-        RefundAccountRequest account = new RefundAccountRequest(BankCompany.KB, "123456789", "owner");
+        RefundAccountRequest account = RefundAccountRequest.builder()
+                .bankCompany(BankCompany.KB)
+                .accountNumber("123456789")
+                .accountHolder("owner")
+                .build();
         assertThat(commands.submitSanctionAccount("owner", reservationId, caseId, account).status())
                 .isEqualTo(SanctionRefundView.Status.READY);
         assertThat(commands.findSanction(reservationId, caseId, "owner").accountNumberMasked()).doesNotContain("123456789");
@@ -167,16 +171,33 @@ class ReservationRefundIntegrationTest {
         if (request == null) return null;
         if (request.refundBankCompany() == null) {
             CardRefundCommand command = request.toCard(paymentId, key);
-            return new PaymentRefundResult(paymentId, key, command.amount(), outcome,
-                    LocalDateTime.of(2026,11,13,12,0), command.fingerprint());
+            return PaymentRefundResult.builder()
+                    .pgPaymentId(paymentId)
+                    .refundRequestId(key)
+                    .amount(command.amount())
+                    .outcome(outcome)
+                    .completedAt(LocalDateTime.of(2026,11,13,12,0))
+                    .requestHash(command.fingerprint())
+                    .build();
         }
         BankRefundCommand command = request.toBank(paymentId, key);
-        return new PaymentRefundResult(paymentId, key, command.amount(), outcome, LocalDateTime.of(2026,11,13,12,0), command.fingerprint());
+        return PaymentRefundResult.builder()
+                .pgPaymentId(paymentId)
+                .refundRequestId(key)
+                .amount(command.amount())
+                .outcome(outcome)
+                .completedAt(LocalDateTime.of(2026,11,13,12,0))
+                .requestHash(command.fingerprint())
+                .build();
     }
 
     CancelReservationRequest request(List<Long> ids) {
         return CancelReservationRequest.builder().eventId(eventId).selectedTicketIdList(ids)
-                .refundAccount(cardPayment ? null : new RefundAccountRequest(BankCompany.KB,"1234567890","환불자")).build();
+                .refundAccount(cardPayment ? null : RefundAccountRequest.builder()
+                        .bankCompany(BankCompany.KB)
+                        .accountNumber("1234567890")
+                        .accountHolder("환불자")
+                        .build()).build();
     }
 
     void useCardPayment() {
@@ -241,7 +262,11 @@ class ReservationRefundIntegrationTest {
     @Test void cardRefundRejectsCallerSelectedBankAccountBeforeCreatingAnApplication() {
         useCardPayment();
         CancelReservationRequest input = CancelReservationRequest.builder().eventId(eventId).selectedTicketIdList(ticketIds)
-                .refundAccount(new RefundAccountRequest(BankCompany.KB,"1234567890","환불자")).build();
+                .refundAccount(RefundAccountRequest.builder()
+                        .bankCompany(BankCompany.KB)
+                        .accountNumber("1234567890")
+                        .accountHolder("환불자")
+                        .build()).build();
         assertThatThrownBy(() -> service.request("owner",reservationId,input)).isInstanceOf(IllegalArgumentException.class);
         assertThat(processes.count()).isZero();
         verifyNoInteractions(gateway);

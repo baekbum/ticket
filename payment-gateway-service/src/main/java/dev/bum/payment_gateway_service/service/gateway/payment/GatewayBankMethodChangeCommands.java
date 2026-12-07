@@ -7,6 +7,7 @@ import dev.bum.payment_gateway_service.exception.*;
 import dev.bum.payment_gateway_service.jpa.gateway.*;
 import dev.bum.payment_gateway_service.jpa.merchant.MerchantStatus;
 import dev.bum.payment_gateway_service.security.merchant.AuthenticatedMerchant;
+import lombok.Builder;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -22,6 +23,7 @@ public class GatewayBankMethodChangeCommands {
 
     private final GatewayPaymentHistoryJpaRepository histories;
 
+    @Builder
     public record Preparation(BankVirtualAccountIssueRequest source, GatewayBankMethodChangeResponse replay) { }
 
     public Preparation prepare(AuthenticatedMerchant merchant, String id, GatewayBankMethodChangeRequest request) {
@@ -35,7 +37,10 @@ public class GatewayBankMethodChangeCommands {
         }
 
         if (history(id, "TO_CARD_COMPLETED") != null) {
-            return new Preparation(null, response(payment));
+            return Preparation.builder()
+                    .source(null)
+                    .replay(response(payment))
+                    .build();
         }
 
         if (payment.getPaymentMethod() != PaymentMethod.BANK_TRANSFER || payment.getStatus() != GatewayPaymentStatus.READY
@@ -56,7 +61,10 @@ public class GatewayBankMethodChangeCommands {
             histories.saveAndFlush(GatewayPaymentHistory.methodChange(payment, target, "TO_CARD_REQUESTED"));
         }
 
-        return new Preparation(new BankVirtualAccountIssueRequest(id, payment.getBankCompany(), payment.getAmount(), payment.getExpiresAt()), null);
+        return Preparation.builder()
+                .source(new BankVirtualAccountIssueRequest(id, payment.getBankCompany(), payment.getAmount(), payment.getExpiresAt()))
+                .replay(null)
+                .build();
     }
 
     public GatewayBankMethodChangeResponse switched(AuthenticatedMerchant merchant, String id, GatewayBankMethodChangeRequest request) {
@@ -107,8 +115,15 @@ public class GatewayBankMethodChangeCommands {
 
     private GatewayBankMethodChangeResponse response(GatewayPayment payment) {
 
-        return new GatewayBankMethodChangeResponse(payment.getPgPaymentId(), payment.getMerchant().getMerchantId(),
-                payment.getMerchantPaymentNo(), payment.getBuyerReference(), payment.getPaymentMethod(),
-                payment.getAmount(), payment.getExpiresAt(), payment.getMethodRevision());
+        return GatewayBankMethodChangeResponse.builder()
+                .pgPaymentId(payment.getPgPaymentId())
+                .merchantId(payment.getMerchant().getMerchantId())
+                .paymentNo(payment.getMerchantPaymentNo())
+                .buyerReference(payment.getBuyerReference())
+                .paymentMethod(payment.getPaymentMethod())
+                .amount(payment.getAmount())
+                .expiresAt(payment.getExpiresAt())
+                .methodRevision(payment.getMethodRevision())
+                .build();
     }
 }

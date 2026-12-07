@@ -2,11 +2,14 @@ package dev.bum.payment_gateway_service.dto.bank;
 
 import dev.bum.common.service.ticket.payment.enums.BankCompany;
 import jakarta.validation.constraints.*;
+import lombok.Builder;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 
+@Builder
 public record BankExpirationEvent(
         // 최초 계좌 만료 작업의 고정 식별자.
         @NotBlank @Size(max = 100) String eventId,

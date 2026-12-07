@@ -43,7 +43,11 @@ public class DlqRecordCodec {
 
     public List<DlqHeaderResponse> responses(String json) {
 
-        return headers(json).stream().map(h -> new DlqHeaderResponse(h.key(), decode(h.value()), base64(h.value()))).toList();
+        return headers(json).stream().map(h -> DlqHeaderResponse.builder()
+                .key(h.key())
+                .value(decode(h.value()))
+                .valueBase64(base64(h.value()))
+                .build()).toList();
     }
 
     public static String decode(byte[] value) {

@@ -2,7 +2,6 @@ package dev.bum.audit_service.ticketing.detection.jpa;
 
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -11,8 +10,7 @@ import org.springframework.data.repository.query.Param;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 
-public interface TicketingDetectionLogJpaRepository extends JpaRepository<TicketingDetectionLogEntity, Long>,
-        JpaSpecificationExecutor<TicketingDetectionLogEntity> {
+public interface TicketingDetectionLogJpaRepository extends JpaRepository<TicketingDetectionLogEntity, Long>, TicketingDetectionLogSearchRepository {
 
     @Modifying
     @Query(value = """

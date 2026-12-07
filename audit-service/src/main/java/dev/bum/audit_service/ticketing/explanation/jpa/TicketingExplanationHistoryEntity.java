@@ -65,7 +65,7 @@ public class TicketingExplanationHistoryEntity {
     private Instant createdAt;
 
     // 조치 당시의 회차와 필요한 탐지 근거를 이력에 기록한다.
-    public TicketingExplanationHistoryEntity(
+    private TicketingExplanationHistoryEntity(
             TicketingExplanationEntity explanation,
             Action action,
             String actorId,
@@ -81,5 +81,16 @@ public class TicketingExplanationHistoryEntity {
         if (action == Action.REQUEST || action == Action.REQUEST_AGAIN) {
             detectionLog = explanation.getDetectionLog();
         }
+    }
+
+    // 소명 처리 이력을 기록한다.
+    public static TicketingExplanationHistoryEntity record(
+            TicketingExplanationEntity explanation,
+            Action action,
+            String actorId,
+            String note
+    ) {
+
+        return new TicketingExplanationHistoryEntity(explanation, action, actorId, note);
     }
 }

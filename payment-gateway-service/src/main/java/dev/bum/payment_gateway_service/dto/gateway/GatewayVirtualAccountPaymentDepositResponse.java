@@ -7,9 +7,12 @@ import dev.bum.payment_gateway_service.jpa.gateway.GatewayPayment;
 import dev.bum.payment_gateway_service.jpa.gateway.GatewayPaymentStatus;
 import dev.bum.payment_gateway_service.jpa.virtualAccount.VirtualAccountPaymentStatus;
 
+import lombok.Builder;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+@Builder
 public record GatewayVirtualAccountPaymentDepositResponse(
         // PG가 발급한 거래 식별자.
         @JsonInclude(JsonInclude.Include.NON_NULL) String pgPaymentId,
@@ -58,8 +61,20 @@ public record GatewayVirtualAccountPaymentDepositResponse(
             String notificationStatus
     ) {
 
-        return new GatewayVirtualAccountPaymentDepositResponse(payment.getPgPaymentId(), payment.getMerchantPaymentNo(),
-                bank.bankCompany(), bank.bankName(), bank.accountNumber(), bank.depositorName(), bank.amount(), bank.status(),
-                bank.expiresAt(), bank.depositedAt(), payment.getStatus(), notificationStatus, "최초 입금 정보가 확인되었습니다.");
+        return GatewayVirtualAccountPaymentDepositResponse.builder()
+                .pgPaymentId(payment.getPgPaymentId())
+                .paymentNo(payment.getMerchantPaymentNo())
+                .bankCompany(bank.bankCompany())
+                .bankName(bank.bankName())
+                .accountNumber(bank.accountNumber())
+                .depositorName(bank.depositorName())
+                .amount(bank.amount())
+                .status(bank.status())
+                .expiresAt(bank.expiresAt())
+                .depositedAt(bank.depositedAt())
+                .pgStatus(payment.getStatus())
+                .notificationStatus(notificationStatus)
+                .message("최초 입금 정보가 확인되었습니다.")
+                .build();
     }
 }

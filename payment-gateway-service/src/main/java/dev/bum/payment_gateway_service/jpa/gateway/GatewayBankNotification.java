@@ -5,6 +5,8 @@ import dev.bum.payment_gateway_service.dto.bank.BankVirtualAccountDepositRespons
 import dev.bum.payment_gateway_service.dto.gateway.BankNotificationSnapshot;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
@@ -13,6 +15,8 @@ import org.hibernate.annotations.UpdateTimestamp;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+@Builder(access = AccessLevel.PRIVATE)
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 @Entity
 @Table(name = "gateway_bank_notification_outbox", uniqueConstraints = {
         @UniqueConstraint(name = "uk_gateway_bank_notification_event", columnNames = "event_id"),
@@ -120,21 +124,22 @@ public class GatewayBankNotification {
     // PG 입금 상태와 같은 트랜잭션에서 통보 이벤트를 한 번 생성한다.
     public static GatewayBankNotification pending(GatewayPayment payment, BankVirtualAccountDepositResponse bank) {
 
-        GatewayBankNotification event = new GatewayBankNotification();
-        event.payment = payment;
-        event.eventId = payment.getPgPaymentId() + ":DEPOSIT:INITIAL";
-        event.merchantId = payment.getMerchant().getMerchantId();
-        event.merchantPaymentNo = payment.getMerchantPaymentNo();
-        event.buyerReference = payment.getBuyerReference();
-        event.notificationContract = payment.getMerchant().getNotificationContract();
-        event.notificationTargetKey = payment.getMerchant().getNotificationTargetKey();
-        event.accountNumber = bank.accountNumber();
-        event.bankCompany = bank.bankCompany();
-        event.depositorName = bank.depositorName();
-        event.amount = payment.getAmount();
-        event.depositedAt = bank.depositedAt();
-        event.status = "PENDING";
-        event.nextAttemptAt = LocalDateTime.now();
+        GatewayBankNotification event = GatewayBankNotification.builder()
+                .payment(payment)
+                .eventId(payment.getPgPaymentId() + ":DEPOSIT:INITIAL")
+                .merchantId(payment.getMerchant().getMerchantId())
+                .merchantPaymentNo(payment.getMerchantPaymentNo())
+                .buyerReference(payment.getBuyerReference())
+                .notificationContract(payment.getMerchant().getNotificationContract())
+                .notificationTargetKey(payment.getMerchant().getNotificationTargetKey())
+                .accountNumber(bank.accountNumber())
+                .bankCompany(bank.bankCompany())
+                .depositorName(bank.depositorName())
+                .amount(payment.getAmount())
+                .depositedAt(bank.depositedAt())
+                .status("PENDING")
+                .nextAttemptAt(LocalDateTime.now())
+                .build();
 
         return event;
     }
@@ -151,9 +156,22 @@ public class GatewayBankNotification {
         attempt++;
         leaseUntil = now.plusSeconds(60);
 
-        return new BankNotificationSnapshot(notificationId, eventId, payment.getPgPaymentId(), merchantId,
-                merchantPaymentNo, buyerReference, notificationContract, notificationTargetKey,
-                accountNumber, bankCompany, depositorName, amount, depositedAt, attempt);
+        return BankNotificationSnapshot.builder()
+                .notificationId(notificationId)
+                .eventId(eventId)
+                .pgPaymentId(payment.getPgPaymentId())
+                .merchantId(merchantId)
+                .paymentNo(merchantPaymentNo)
+                .buyerReference(buyerReference)
+                .notificationContract(notificationContract)
+                .targetKey(notificationTargetKey)
+                .accountNumber(accountNumber)
+                .bankCompany(bankCompany)
+                .depositorName(depositorName)
+                .amount(amount)
+                .depositedAt(depositedAt)
+                .attempt(attempt)
+                .build();
     }
 
     // 현재 전달 시도만 결과를 반영할 수 있다.

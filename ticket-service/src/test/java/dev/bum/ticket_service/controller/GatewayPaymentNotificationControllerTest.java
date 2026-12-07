@@ -19,6 +19,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.*;
 
 import java.math.BigDecimal;
@@ -51,9 +52,12 @@ class GatewayPaymentNotificationControllerTest {
     void bankDepositUsesTheLocalOwnerAwareIdempotentFlowAndReturnsTheCommonAcknowledgement() throws Exception {
         when(payments.completeVirtualAccountDepositFromGateway(any(), eq("buyer"))).thenReturn(payment(PaymentStatus.PAID));
         BankDepositNotification event = event();
+        BankDepositNotificationResponse expected = BankDepositNotificationResponse.of(
+                event, BankDepositNotificationResponse.Outcome.APPLIED);
         byte[] result = send(json.valueToTree(event), "test-pg-inbound").andExpect(status().isOk())
                 .andExpect(jsonPath("$.outcome").value("APPLIED"))
                 .andExpect(jsonPath("$.pgPaymentId").value(pgId)).andExpect(jsonPath("$.payment").doesNotExist())
+                .andExpect(content().json(json.writeValueAsString(expected), JsonCompareMode.STRICT))
                 .andReturn().getResponse().getContentAsByteArray();
         assertThat(json.readValue(result, BankDepositNotificationResponse.class).matches(event)).isTrue();
         verify(payments).completeVirtualAccountDepositFromGateway(argThat(request -> request.getPaymentNo().equals("PAY-1")
@@ -84,11 +88,26 @@ class GatewayPaymentNotificationControllerTest {
         when(payments.settleCardFromGateway(any(), anyString())).thenReturn(new CardPaymentSettlementResponse(
                 CardPaymentSettlementResponse.Outcome.COMPLETED, PaymentResponse.builder().paymentNo("PAY-1")
                         .method(PaymentMethod.CREDIT_CARD).status(PaymentStatus.PAID).amount(100).cardTransactionId("CARD-1").build()));
-        CardPaymentNotification card = new CardPaymentNotification(1, pgId + ":APPROVE:INITIAL", 1L, pgId, "PAY-1", "buyer",
-                PaymentMethod.CREDIT_CARD, PaymentStatus.PAID, new BigDecimal("100"), "CARD-1", CardCompany.SHINHAN,
-                "4111-****-****-1111", LocalDateTime.of(2026, 11, 9, 12, 0));
+        CardPaymentNotification card = CardPaymentNotification.builder()
+                .version(1)
+                .eventId(pgId + ":APPROVE:INITIAL")
+                .merchantId(1L)
+                .pgPaymentId(pgId)
+                .merchantPaymentNo("PAY-1")
+                .buyerReference("buyer")
+                .paymentMethod(PaymentMethod.CREDIT_CARD)
+                .status(PaymentStatus.PAID)
+                .amount(new BigDecimal("100"))
+                .transactionId("CARD-1")
+                .cardCompany(CardCompany.SHINHAN)
+                .maskedCardNumber("4111-****-****-1111")
+                .approvedAt(LocalDateTime.of(2026, 11, 9, 12, 0))
+                .build();
+        CardPaymentNotificationResponse expected = CardPaymentNotificationResponse.of(
+                card, CardPaymentNotificationResponse.Outcome.ACCEPTED);
         send(json.valueToTree(card), "test-pg-inbound").andExpect(status().isOk())
-                .andExpect(jsonPath("$.outcome").value("ACCEPTED"));
+                .andExpect(jsonPath("$.outcome").value("ACCEPTED"))
+                .andExpect(content().json(json.writeValueAsString(expected), JsonCompareMode.STRICT));
         verify(payments, never()).completeVirtualAccountDepositFromGateway(any(), anyString());
     }
 
@@ -134,9 +153,22 @@ class GatewayPaymentNotificationControllerTest {
 
     @Test
     void theRegisteredUrlRoutesCancellationByTheStandardEventHeader() throws Exception {
-        var event = new BankCancellationNotification(1, pgId + ":CANCEL:INITIAL", 1L, pgId, "PAY-1", "buyer",
-                PaymentMethod.BANK_TRANSFER, new BigDecimal("100"), "1111-123456", BankCompany.KB, "CANCELLED",
-                "PG_MERCHANT_CANCELLED", LocalDateTime.of(2026, 11, 10, 15, 0), false);
+        var event = BankCancellationNotification.builder()
+                .version(1)
+                .eventId(pgId + ":CANCEL:INITIAL")
+                .merchantId(1L)
+                .pgPaymentId(pgId)
+                .merchantPaymentNo("PAY-1")
+                .buyerReference("buyer")
+                .paymentMethod(PaymentMethod.BANK_TRANSFER)
+                .amount(new BigDecimal("100"))
+                .accountNumber("1111-123456")
+                .bankCompany(BankCompany.KB)
+                .outcome("CANCELLED")
+                .reason("PG_MERCHANT_CANCELLED")
+                .cancelledAt(LocalDateTime.of(2026, 11, 10, 15, 0))
+                .fundsReturned(false)
+                .build();
         when(cancellations.receive(any())).thenReturn(BankCancellationNotificationResponse.of(event));
         mvc.perform(post(path).header("X-Service-Token", "test-pg-inbound")
                 .header("X-PG-Event-Type", BankCancellationNotification.EVENT_TYPE)
@@ -154,9 +186,21 @@ class GatewayPaymentNotificationControllerTest {
     }
 
     BankDepositNotification event() {
-        return new BankDepositNotification(1, pgId + ":DEPOSIT:INITIAL", 1L, pgId, "PAY-1", "buyer",
-                PaymentMethod.BANK_TRANSFER, PaymentStatus.PAID, new BigDecimal("100"), "1111-123456", BankCompany.KB,
-                "입금자", LocalDateTime.of(2026, 11, 9, 12, 0));
+        return BankDepositNotification.builder()
+                .version(1)
+                .eventId(pgId + ":DEPOSIT:INITIAL")
+                .merchantId(1L)
+                .pgPaymentId(pgId)
+                .merchantPaymentNo("PAY-1")
+                .buyerReference("buyer")
+                .paymentMethod(PaymentMethod.BANK_TRANSFER)
+                .status(PaymentStatus.PAID)
+                .amount(new BigDecimal("100"))
+                .accountNumber("1111-123456")
+                .bankCompany(BankCompany.KB)
+                .depositorName("입금자")
+                .depositedAt(LocalDateTime.of(2026, 11, 9, 12, 0))
+                .build();
     }
 
     PaymentResponse payment(PaymentStatus status) {

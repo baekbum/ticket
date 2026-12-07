@@ -4,9 +4,12 @@ import dev.bum.common.service.ticket.payment.enums.CardCompany;
 import dev.bum.payment_gateway_service.jpa.card.*;
 import dev.bum.payment_gateway_service.support.CardCredentials;
 
+import lombok.Builder;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+@Builder
 public record FinancialCardApprovalResponse(
         // 원승인의 PG 거래.
         String pgPaymentId,
@@ -42,8 +45,16 @@ public record FinancialCardApprovalResponse(
         String identity = CardCredentials.hash(history.getCardCompany().name() + "|"
                 + history.getDummyCard().getCardNumberHash());
 
-        return new FinancialCardApprovalResponse(history.getPgPaymentId(), history.getUserId(),
-                history.getCardCompany(), identity, history.getTransactionId(), history.getMaskedCardNumber(),
-                history.getAmount(), history.getApprovedAt(), history.getStatus());
+        return FinancialCardApprovalResponse.builder()
+                .pgPaymentId(history.getPgPaymentId())
+                .buyerReference(history.getUserId())
+                .cardCompany(history.getCardCompany())
+                .cardIdentity(identity)
+                .transactionId(history.getTransactionId())
+                .maskedCardNumber(history.getMaskedCardNumber())
+                .amount(history.getAmount())
+                .approvedAt(history.getApprovedAt())
+                .status(history.getStatus())
+                .build();
     }
 }

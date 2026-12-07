@@ -1,5 +1,6 @@
 package dev.bum.common.service.ticket.seat.dto;
 
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -22,6 +23,7 @@ public class SeatCacheSyncFailureHandleResponse {
     private String message;
 
     // 전달받은 값으로 좌석 캐시 동기화 실패 정보 객체를 초기화한다.
+    @Builder
     public SeatCacheSyncFailureHandleResponse(Long id, String status, int retryCount, String message) {
 
         this.id = id;

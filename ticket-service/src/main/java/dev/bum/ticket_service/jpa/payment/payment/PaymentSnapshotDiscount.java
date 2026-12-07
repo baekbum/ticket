@@ -38,7 +38,7 @@ public class PaymentSnapshotDiscount {
     private int discountAmount;
 
     // 전달받은 값으로 결제 할인 스냅샷 객체를 초기화한다.
-    public PaymentSnapshotDiscount(ReservationDiscount discount) {
+    private PaymentSnapshotDiscount(ReservationDiscount discount) {
 
         userCouponId = discount.getUserCoupon() == null
                 ? null
@@ -48,5 +48,11 @@ public class PaymentSnapshotDiscount {
         couponDiscountType = discount.getCouponDiscountType();
         discountValue = discount.getDiscountValue();
         discountAmount = discount.getDiscountAmount() == null ? 0 : discount.getDiscountAmount();
+    }
+
+    // 결제 시점의 할인 정보를 캡처한다.
+    public static PaymentSnapshotDiscount capture(ReservationDiscount discount) {
+
+        return new PaymentSnapshotDiscount(discount);
     }
 }

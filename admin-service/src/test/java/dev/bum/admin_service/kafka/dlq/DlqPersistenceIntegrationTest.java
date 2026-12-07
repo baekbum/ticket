@@ -94,7 +94,13 @@ class DlqPersistenceIntegrationTest {
     @Autowired DlqRecordCodec codec;
     @Autowired PlatformTransactionManager manager;
 
-    private final DlqMessageHandleRequest request = new DlqMessageHandleRequest("user-event.DLT", 0, 10L, "admin", "복구");
+    private final DlqMessageHandleRequest request = DlqMessageHandleRequest.builder()
+            .dltTopic("user-event.DLT")
+            .partition(0)
+            .offset(10L)
+            .operator("admin")
+            .reason("복구")
+            .build();
 
     @BeforeEach
     void clean() {
@@ -299,7 +305,13 @@ class DlqPersistenceIntegrationTest {
             KafkaDlqProperties properties = new KafkaDlqProperties();
             properties.setMappings(Map.of(dlt, topic));
             var service = new KafkaDlqReplayService(properties, template, replay, codec, new ObjectMapper());
-            var result = service.replay(new DlqMessageHandleRequest(dlt, 0, 0L, "admin", "실제 재발행 검증"));
+            var result = service.replay(DlqMessageHandleRequest.builder()
+                    .dltTopic(dlt)
+                    .partition(0)
+                    .offset(0L)
+                    .operator("admin")
+                    .reason("실제 재발행 검증")
+                    .build());
             assertThat(result.getResult()).isEqualTo("REPLAYED");
             try (var consumer = consumerFactory.createConsumer(topic + "-verification", "test")) {
                 var partition = new TopicPartition(topic, 0);

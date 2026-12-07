@@ -5,9 +5,12 @@ import dev.bum.common.service.ticket.payment.enums.BankCompany;
 import dev.bum.common.service.ticket.payment.enums.PaymentMethod;
 import dev.bum.common.service.ticket.payment.enums.PaymentStatus;
 
+import lombok.Builder;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+@Builder
 public record BankNotificationSnapshot(
         // 통보 행 ID.
         Long notificationId,
@@ -55,8 +58,20 @@ public record BankNotificationSnapshot(
     // 재시도/가맹점과 무관하게 동일 필드와 같은 최초 입금 사실을 전달한다.
     public BankDepositNotification toNotification() {
 
-        return new BankDepositNotification(1, eventId, merchantId, pgPaymentId, paymentNo, buyerReference,
-                PaymentMethod.BANK_TRANSFER, PaymentStatus.PAID, amount, accountNumber, bankCompany,
-                depositorName, depositedAt);
+        return BankDepositNotification.builder()
+                .version(1)
+                .eventId(eventId)
+                .merchantId(merchantId)
+                .pgPaymentId(pgPaymentId)
+                .merchantPaymentNo(paymentNo)
+                .buyerReference(buyerReference)
+                .paymentMethod(PaymentMethod.BANK_TRANSFER)
+                .status(PaymentStatus.PAID)
+                .amount(amount)
+                .accountNumber(accountNumber)
+                .bankCompany(bankCompany)
+                .depositorName(depositorName)
+                .depositedAt(depositedAt)
+                .build();
     }
 }

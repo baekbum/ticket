@@ -1,7 +1,9 @@
 package dev.bum.payment_gateway_service.dto.gateway;
 
 import dev.bum.payment_gateway_service.dto.bank.BankVirtualAccountIssueRequest;
+import lombok.Builder;
 
+@Builder
 public record GatewayVirtualAccountIssuePreparation(
         // PG 트랜잭션 밖으로 전달할 불변 은행 입력. 엔티티나 잠금을 전달하지 않는다.
         BankVirtualAccountIssueRequest bankRequest,

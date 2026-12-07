@@ -1,6 +1,9 @@
 package dev.bum.support_service.service.notice;
 
 import dev.bum.common.feign.dto.CustomPageResponse;
+import dev.bum.common.kafka.event.InAppNotificationEvent;
+import dev.bum.common.notification.outbox.NotificationOutboxService;
+import dev.bum.common.service.ticket.notification.InAppNotificationType;
 import dev.bum.common.service.support.notice.dto.CreateNoticeRequest;
 import dev.bum.common.service.support.notice.dto.NoticeResponse;
 import dev.bum.common.service.support.notice.dto.NoticeSearchRequest;
@@ -16,6 +19,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.time.Instant;
+
 @Service
 @RequiredArgsConstructor
 @Transactional
@@ -23,6 +28,7 @@ public class NoticeManagementService {
 
     // 공지사항 데이터를 조회하고 저장하는 레포지토리.
     private final NoticeRepository noticeRepository;
+    private final NotificationOutboxService notificationOutbox;
 
     /**
      * 공지사항을 생성하고 저장한다.
@@ -40,11 +46,16 @@ public class NoticeManagementService {
                 authorId.trim()
         );
         notice.changePinned(request.pinned());
+        notice.changeNotifyUsers(request.notifyUsers());
         if (request.published()) {
             notice.publish();
         }
 
-        return NoticeMapper.toResponse(noticeRepository.save(notice));
+        Notice saved = noticeRepository.save(notice);
+        if (request.published() && saved.isNotifyUsers()) {
+            enqueuePublishedNotice(saved);
+        }
+        return NoticeMapper.toResponse(saved);
     }
 
     /**
@@ -85,6 +96,9 @@ public class NoticeManagementService {
         Notice notice = findById(noticeId);
         notice.update(request.title().trim(), request.content().trim(), request.category());
         notice.changePinned(request.pinned());
+        if (request.notifyUsers() != null) {
+            notice.changeNotifyUsers(request.notifyUsers());
+        }
         changeStatus(notice, request.status());
         return NoticeMapper.toResponse(notice);
     }
@@ -117,9 +131,24 @@ public class NoticeManagementService {
 
         switch (requestedStatus) {
             case DRAFT -> notice.draft();
-            case PUBLISHED -> notice.publish();
+            case PUBLISHED -> {
+                boolean firstPublication = notice.getPublishedAt() == null;
+                notice.publish();
+                if (firstPublication && notice.isNotifyUsers()) {
+                    enqueuePublishedNotice(notice);
+                }
+            }
             case HIDDEN -> notice.hide();
             case ARCHIVED -> notice.archive();
         }
+    }
+
+    private void enqueuePublishedNotice(Notice notice) {
+        notificationOutbox.enqueue(InAppNotificationEvent.builder()
+                .type(InAppNotificationType.NOTICE)
+                .sourceId(notice.getId())
+                .noticeTitle(notice.getTitle())
+                .requestedAt(Instant.now())
+                .build());
     }
 }

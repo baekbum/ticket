@@ -47,8 +47,15 @@ public class GatewayCardCheckoutService {
 
         AuthenticatedMerchant merchant = commands.validate(session);
         GatewayCardApprovalResponse response = approvals.approve(merchant, normalized,
-                new GatewayCardApprovalRequest(merchant.merchantId(), userId, request.getCardCompany(),
-                        request.getCardNumber(), request.getCvc(), request.getCardPassword(), request.getAmount()));
+                GatewayCardApprovalRequest.builder()
+                        .merchantId(merchant.merchantId())
+                        .buyerReference(userId)
+                        .cardCompany(request.getCardCompany())
+                        .cardNumber(request.getCardNumber())
+                        .cvc(request.getCvc())
+                        .cardPassword(request.getCardPassword())
+                        .amount(request.getAmount())
+                        .build());
 
         return response;
     }

@@ -83,9 +83,13 @@ public class BankVirtualAccountCancellationService {
             reason = BankVirtualAccountCancelResponse.REQUESTED_REASON;
         }
 
-        BankVirtualAccountCancellationResult result = new BankVirtualAccountCancellationResult(
-                request.pgPaymentId() + ":CANCEL:INITIAL", request, outcome, reason,
-                account == null ? null : BankVirtualAccountCancelResponse.from(account));
+        BankVirtualAccountCancellationResult result = BankVirtualAccountCancellationResult.builder()
+                .eventId(request.pgPaymentId() + ":CANCEL:INITIAL")
+                .request(request)
+                .outcome(outcome)
+                .reason(reason)
+                .account(account == null ? null : BankVirtualAccountCancelResponse.from(account))
+                .build();
         receipts.saveAndFlush(BankVirtualAccountCancellation.completed(request.pgPaymentId(),
                 json.convertValue(request, new TypeReference<>() { }), json.convertValue(result, new TypeReference<>() { })));
 

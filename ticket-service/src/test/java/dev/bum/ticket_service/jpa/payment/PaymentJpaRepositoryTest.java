@@ -98,6 +98,20 @@ class PaymentJpaRepositoryTest {
                 .extracting(Payment::getPaymentNo).containsExactly("PAY-NEW");
     }
 
+    @Test
+    @DisplayName("발급된 계좌번호의 존재 여부를 확인하고 null은 계좌번호와 일치하지 않는다")
+    void exists_by_virtual_account_number() {
+        Event event = eventJpaRepository.save(event());
+        Reservation first = reservationJpaRepository.save(reservation("order-1", "user01", event));
+        Reservation second = reservationJpaRepository.save(reservation("order-2", "user01", event));
+        paymentJpaRepository.save(virtualAccountPayment(first, "PAY-BANK", "idem-1", "1111-2222"));
+        paymentJpaRepository.save(payment(second, "PAY-CARD", "idem-2"));
+
+        assertThat(paymentJpaRepository.existsByAccountNumber("1111-2222")).isTrue();
+        assertThat(paymentJpaRepository.existsByAccountNumber("3333-4444")).isFalse();
+        assertThat(paymentJpaRepository.existsByAccountNumber(null)).isFalse();
+    }
+
     private Event event() {
         return Event.builder()
                 .artistName("IU")

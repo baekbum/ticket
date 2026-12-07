@@ -3,9 +3,12 @@ package dev.bum.common.service.paymentgateway.notification;
 import dev.bum.common.service.ticket.payment.enums.*;
 import jakarta.validation.constraints.*;
 
+import lombok.Builder;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+@Builder
 public record BankDepositNotification(
         // 공통 통보의 규격 버전.
         @Min(1) @Max(1) int version,

@@ -12,6 +12,7 @@ import dev.bum.common.service.ticket.seat.enums.SeatGrade;
 import dev.bum.ticket_service.audit.AuditDataMapper;
 import dev.bum.ticket_service.audit.AuditLog;
 import dev.bum.ticket_service.exception.area.AreaLayoutAlreadyExistsException;
+import dev.bum.ticket_service.exception.area.AreaNotExistException;
 import dev.bum.ticket_service.jpa.area.Area;
 import dev.bum.ticket_service.jpa.area.AreaJpaRepository;
 import dev.bum.ticket_service.jpa.area.AreaRepository;
@@ -20,6 +21,7 @@ import dev.bum.ticket_service.jpa.event.event.EventRepository;
 import dev.bum.ticket_service.jpa.event.eventLayout.EventLayout;
 import dev.bum.ticket_service.jpa.event.eventLayout.EventLayoutJpaRepository;
 import dev.bum.ticket_service.jpa.seat.SeatJpaRepository;
+import dev.bum.ticket_service.service.event.event.EventLayoutGuard;
 
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -67,6 +69,7 @@ public class AreaManagementService {
     private final EventLayoutJpaRepository layoutJpaRepository;
     // 좌석 데이터를 조회하고 저장하는 레포지토리.
     private final SeatJpaRepository seatJpaRepository;
+    private final EventLayoutGuard eventLayoutGuard;
 
     /**
      * 이벤트 그룹 코드에 속한 모든 이벤트에 동일한 SVG 구역 배치도를 등록한다.
@@ -86,6 +89,7 @@ public class AreaManagementService {
         String svgText = svgLayoutSanitizer.sanitize(normalizeSvgFile(svgFile));
         List<AreaResponse> responses = new ArrayList<>();
 
+        eventLayoutGuard.requireEditable(events.stream().map(Event::getEventId).toList());
         for (Event event : events) {
             Long eventId = event.getEventId();
             if (hasAreaLayout(eventId)) {
@@ -162,7 +166,8 @@ public class AreaManagementService {
     public AreaResponse update(Long id, UpdateAreaRequest info) {
 
         log.info("[AREA UPDATE] areaId : {}, info : {}", id, info);
-        Area beforeArea = repository.selectById(id);
+        eventLayoutGuard.requireEditable(List.of(resolveEventId(id)));
+        Area beforeArea = repository.selectByIdForUpdate(id);
         AuditDataMapper.setChangedData(beforeArea, info);
         return repository.update(id, info).toResponse();
     }
@@ -174,6 +179,7 @@ public class AreaManagementService {
     public AreaResponse delete(Long id) {
 
         log.info("[AREA DELETE] areaId : {}", id);
+        eventLayoutGuard.requireEditable(List.of(resolveEventId(id)));
         return repository.delete(id).toResponse();
     }
 
@@ -188,7 +194,14 @@ public class AreaManagementService {
         }
 
         log.info("[AREA BULK DELETE] areaIds : {}", info.getAreaIds());
-        info.getAreaIds().forEach(this::delete);
+        eventLayoutGuard.requireEditable(info.getAreaIds().stream().distinct().map(this::resolveEventId).toList());
+        info.getAreaIds().forEach(repository::delete);
+    }
+
+    private Long resolveEventId(Long areaId) {
+
+        return areaJpaRepository.findEventIdByAreaId(areaId)
+                .orElseThrow(() -> new AreaNotExistException("해당 구역 정보가 존재하지 않습니다."));
     }
 
     /**

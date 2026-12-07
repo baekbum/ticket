@@ -63,7 +63,7 @@ public class ReservationRefundCommandService {
     // 최초 수수료 계산 시각을 고정한다.
     private final Clock clock;
 
-    // native NOWAIT 조회 직전 이후의 최신 행 상태를 보장한다.
+    // NOWAIT 잠금을 얻은 후 영속성 컨텍스트의 예매 상태를 갱신한다.
     private final EntityManager entityManager;
 
     // 요청자가 선택할 수 없는 서버의 가맹점 코드.
@@ -286,8 +286,13 @@ public class ReservationRefundCommandService {
         } else {
             status = SanctionRefundView.Status.READY;
         }
-        return new SanctionRefundView(status, process.getRefundAmount(), snapshot.getRefundBankCompany(),
-                snapshot.getRefundAccountNumberMasked(), status == SanctionRefundView.Status.COMPLETED ? null : process.getSanctionRefundFailure());
+        return SanctionRefundView.builder()
+                .status(status)
+                .refundAmount(process.getRefundAmount())
+                .bank(snapshot.getRefundBankCompany())
+                .accountNumberMasked(snapshot.getRefundAccountNumberMasked())
+                .failureReason(status == SanctionRefundView.Status.COMPLETED ? null : process.getSanctionRefundFailure())
+                .build();
     }
 
     private void requireOrdinaryRefund(PaymentRefundProcess process) {
@@ -477,7 +482,11 @@ public class ReservationRefundCommandService {
             throw new IllegalArgumentException("환불받을 은행·계좌번호·예금주를 확인해주세요.");
         }
 
-        return new RefundAccountRequest(input.getBankCompany(), input.getAccountNumber().strip(), input.getAccountHolder().strip());
+        return RefundAccountRequest.builder()
+                .bankCompany(input.getBankCompany())
+                .accountNumber(input.getAccountNumber().strip())
+                .accountHolder(input.getAccountHolder().strip())
+                .build();
     }
 
     /**
@@ -504,8 +513,12 @@ public class ReservationRefundCommandService {
     private RefundActionResponse response(PaymentRefundProcess process, boolean recovery) {
 
         boolean success = process.getStatus() == PaymentRefundProcessStatus.LOCAL_SUCCEEDED;
-        return new RefundActionResponse(success ? "SUCCEEDED" : "WITHDRAWN", process.toResponse(), success
-                ? (recovery ? "이미 환불이 완료된 신청입니다. 환불 결과를 반영했습니다." : "환불이 완료되었습니다.")
-                : "환불 신청을 철회했습니다. 다른 좌석으로 새로 신청할 수 있습니다.");
+        return RefundActionResponse.builder()
+                .outcome(success ? "SUCCEEDED" : "WITHDRAWN")
+                .application(process.toResponse())
+                .message(success
+                        ? (recovery ? "이미 환불이 완료된 신청입니다. 환불 결과를 반영했습니다." : "환불이 완료되었습니다.")
+                        : "환불 신청을 철회했습니다. 다른 좌석으로 새로 신청할 수 있습니다.")
+                .build();
     }
 }

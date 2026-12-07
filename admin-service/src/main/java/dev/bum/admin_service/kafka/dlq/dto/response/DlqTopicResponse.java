@@ -1,5 +1,6 @@
 package dev.bum.admin_service.kafka.dlq.dto.response;
 
+import lombok.Builder;
 import lombok.Getter;
 
 @Getter
@@ -12,6 +13,7 @@ public class DlqTopicResponse {
     private final String targetTopic;
 
     // 전달받은 값으로 처리 정보 객체를 초기화한다.
+    @Builder
     public DlqTopicResponse(String dltTopic, String targetTopic) {
 
         this.dltTopic = dltTopic;

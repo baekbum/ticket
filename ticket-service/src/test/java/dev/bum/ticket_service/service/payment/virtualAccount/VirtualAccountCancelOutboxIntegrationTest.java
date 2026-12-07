@@ -63,6 +63,8 @@ import static org.mockito.Mockito.*;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class VirtualAccountCancelOutboxIntegrationTest {
+
+    @MockitoBean dev.bum.ticket_service.service.notification.InAppNotificationService inAppNotifications;
     @Configuration @EnableAutoConfiguration
     @EntityScan(basePackages = "dev.bum.ticket_service.jpa")
     @EnableJpaRepositories(basePackages = "dev.bum.ticket_service.jpa")
@@ -372,14 +374,34 @@ class VirtualAccountCancelOutboxIntegrationTest {
     }
 
     private GatewayAccountCancelResponse cancelledResponse(String id) {
-        return new GatewayAccountCancelResponse(id, "PAY-1", id + ":CANCEL:INITIAL", "CANCELLED",
-                "CANCELLED_BEFORE_DEPOSIT", "CANCELLED", LocalDateTime.of(2026, 10, 27, 12, 0), false);
+        return GatewayAccountCancelResponse.builder()
+                .pgPaymentId(id)
+                .paymentNo("PAY-1")
+                .eventId(id + ":CANCEL:INITIAL")
+                .status("CANCELLED")
+                .reason("CANCELLED_BEFORE_DEPOSIT")
+                .pgStatus("CANCELLED")
+                .cancelledAt(LocalDateTime.of(2026, 10, 27, 12, 0))
+                .fundsReturned(false)
+                .build();
     }
 
     private BankDepositNotification depositEvent() {
-        return new BankDepositNotification(1, PG_ID + ":DEPOSIT:INITIAL", 1L, PG_ID, "PAY-1", "owner",
-                PaymentMethod.BANK_TRANSFER, PaymentStatus.PAID, BigDecimal.valueOf(10000), "1111-123456",
-                BankCompany.KB, "입금자", LocalDateTime.of(2026, 10, 27, 12, 0));
+        return BankDepositNotification.builder()
+                .version(1)
+                .eventId(PG_ID + ":DEPOSIT:INITIAL")
+                .merchantId(1L)
+                .pgPaymentId(PG_ID)
+                .merchantPaymentNo("PAY-1")
+                .buyerReference("owner")
+                .paymentMethod(PaymentMethod.BANK_TRANSFER)
+                .status(PaymentStatus.PAID)
+                .amount(BigDecimal.valueOf(10000))
+                .accountNumber("1111-123456")
+                .bankCompany(BankCompany.KB)
+                .depositorName("입금자")
+                .depositedAt(LocalDateTime.of(2026, 10, 27, 12, 0))
+                .build();
     }
 
     private VirtualAccountExpirationCandidate candidate() {
@@ -387,8 +409,17 @@ class VirtualAccountCancelOutboxIntegrationTest {
     }
 
     private GatewayPaymentPrepareResponse expiredResponse() {
-        return new GatewayPaymentPrepareResponse(PG_ID, 1L, "PAY-1", "owner", PaymentMethod.BANK_TRANSFER,
-                BankCompany.KB, BigDecimal.valueOf(10000), DEADLINE, "EXPIRED");
+        return GatewayPaymentPrepareResponse.builder()
+                .pgPaymentId(PG_ID)
+                .merchantId(1L)
+                .paymentNo("PAY-1")
+                .buyerReference("owner")
+                .paymentMethod(PaymentMethod.BANK_TRANSFER)
+                .bankCompany(BankCompany.KB)
+                .amount(BigDecimal.valueOf(10000))
+                .expiresAt(DEADLINE)
+                .status("EXPIRED")
+                .build();
     }
 
     private static void await(CountDownLatch latch) {

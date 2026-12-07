@@ -159,7 +159,7 @@ class EventManagementControllerTest {
         UpdateEventRequest info = updateRequest();
         EventResponse response = eventResponse(1L, "Updated Concert");
 
-        given(eventManagementService.update(1L, info)).willReturn(response);
+        given(eventManagementService.update(1L, info, null)).willReturn(response);
 
         mockMvc.perform(put(baseUrl + "/update/id/1")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -168,7 +168,7 @@ class EventManagementControllerTest {
                 .andExpect(jsonPath("$.eventId").value(1L))
                 .andExpect(jsonPath("$.title").value("Updated Concert"));
 
-        then(eventManagementService).should().update(1L, info);
+        then(eventManagementService).should().update(1L, info, null);
     }
 
     @WithMockUser(username = "admin", roles = {"ADMIN"})

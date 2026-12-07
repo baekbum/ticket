@@ -3,8 +3,11 @@ package dev.bum.common.service.support.inquiry.dto;
 import dev.bum.common.service.support.inquiry.enums.InquiryCategory;
 import dev.bum.common.service.support.inquiry.enums.InquiryStatus;
 
+import lombok.Builder;
+
 import java.time.LocalDateTime;
 
+@Builder
 public record InquirySummaryResponse(
         // 문의 식별자.
         Long inquiryId,

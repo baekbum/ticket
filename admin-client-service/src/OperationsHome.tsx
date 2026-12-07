@@ -3,6 +3,7 @@ import { adminFetch } from './api';
 import AutoRefreshControls, { defaultRefreshSeconds } from './AutoRefreshControls';
 
 type Count = { state: 'loading' | 'error' } | { state: 'ready'; value: number };
+const submittedExplanationStatus = 'EXPLANATION_SUBMITTED';
 
 async function loadCount(url: string, options: RequestInit): Promise<Count> {
   try {
@@ -28,6 +29,7 @@ export default function OperationsHome({ onOpenList }: {
 }) {
   const [inquiry, setInquiry] = useState<Count>({ state: 'loading' });
   const [refund, setRefund] = useState<Count>({ state: 'loading' });
+  const [explanation, setExplanation] = useState<Count>({ state: 'loading' });
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [refreshSeconds, setRefreshSeconds] = useState(defaultRefreshSeconds);
   const initialLoadComplete = useRef(false);
@@ -42,7 +44,7 @@ export default function OperationsHome({ onOpenList }: {
     }
 
     async function refreshCounts() {
-      const [nextInquiry, nextRefund] = await Promise.all([
+      const [nextInquiry, nextRefund, nextExplanation] = await Promise.all([
         loadCount('/support/api/v1/manage/inquiry/select?status=WAITING&page=0&size=1', { signal }),
         loadCount('/ticket/api/v1/manage/payment/refund-process/select', {
           signal,
@@ -50,11 +52,13 @@ export default function OperationsHome({ onOpenList }: {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ page: 0, size: 1, statuses: ['GATEWAY_FAILED', 'LOCAL_FAILED'] }),
         }),
+        loadCount(`/audit/api/v1/manage/ticketing-explanations?status=${submittedExplanationStatus}&page=0&size=1`, { signal }),
       ]);
       if (signal.aborted) return;
 
       setInquiry(nextInquiry);
       setRefund(nextRefund);
+      setExplanation(nextExplanation);
       initialLoadComplete.current = true;
       if (autoRefresh) scheduleRefresh();
     }
@@ -97,6 +101,18 @@ export default function OperationsHome({ onOpenList }: {
           </div>
         </div>
         <button type="button" onClick={() => onOpenList('paymentRefundProcess', { status: 'FAILED' })}>환불 목록 보기 <i className="ti ti-arrow-right" aria-hidden="true" /></button>
+      </article>
+      <article className="operations-card">
+        <div className="operations-card-body">
+          <span className="operations-card-icon"><i className="ti ti-clipboard-check" aria-hidden="true" /></span>
+          <div>
+            <h2>검토 대기 소명 답변</h2>
+            <strong aria-live="polite" data-state={explanation.state}>{getCountLabel(explanation)}</strong>
+          </div>
+        </div>
+        <button type="button" onClick={() => onOpenList('ticketingExplanations', { status: submittedExplanationStatus })}>
+          소명 답변 보기 <i className="ti ti-arrow-right" aria-hidden="true" />
+        </button>
       </article>
     </div>
   </section>;

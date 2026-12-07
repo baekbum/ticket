@@ -1,12 +1,15 @@
 package dev.bum.payment_gateway_service.dto.gateway;
 
 import dev.bum.common.service.ticket.payment.enums.CardCompany;
+import lombok.Builder;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import dev.bum.common.service.paymentgateway.notification.CardPaymentNotification;
 import dev.bum.common.service.ticket.payment.enums.PaymentMethod;
 import dev.bum.common.service.ticket.payment.enums.PaymentStatus;
 
+@Builder
 public record CardNotificationSnapshot(
         // 통보 행 ID.
         Long notificationId,
@@ -54,8 +57,20 @@ public record CardNotificationSnapshot(
     // 재시도/가맹점과 무관하게 동일 필드와 같은 원승인 사실을 전달한다.
     public CardPaymentNotification toNotification() {
 
-        return new CardPaymentNotification(1, eventId, merchantId, pgPaymentId, paymentNo, buyerReference,
-                PaymentMethod.CREDIT_CARD, PaymentStatus.PAID, amount, transactionId, cardCompany,
-                maskedCardNumber, approvedAt);
+        return CardPaymentNotification.builder()
+                .version(1)
+                .eventId(eventId)
+                .merchantId(merchantId)
+                .pgPaymentId(pgPaymentId)
+                .merchantPaymentNo(paymentNo)
+                .buyerReference(buyerReference)
+                .paymentMethod(PaymentMethod.CREDIT_CARD)
+                .status(PaymentStatus.PAID)
+                .amount(amount)
+                .transactionId(transactionId)
+                .cardCompany(cardCompany)
+                .maskedCardNumber(maskedCardNumber)
+                .approvedAt(approvedAt)
+                .build();
     }
 }

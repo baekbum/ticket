@@ -14,6 +14,7 @@ import dev.bum.common.service.ticket.area.enums.AreaStatus;
 import dev.bum.common.service.ticket.event.eventLayout.dto.EventLayoutResponse;
 import dev.bum.common.service.ticket.seat.enums.SeatGrade;
 import dev.bum.ticket_service.controller.area.AreaManagementController;
+import dev.bum.ticket_service.exception.event.EventLayoutLockedException;
 import dev.bum.ticket_service.security.InternalServiceTokenValidator;
 import dev.bum.ticket_service.security.SecurityConfig;
 import dev.bum.ticket_service.service.area.AreaManagementService;
@@ -168,6 +169,16 @@ class AreaManagementControllerTest {
                 .andExpect(jsonPath("$.areaId").value(1L));
 
         then(areaManagementService).should().delete(1L);
+    }
+
+    @WithMockUser(username = "admin", roles = {"ADMIN"})
+    @Test
+    void deleteAfterSaleStartsReturnsConflict() throws Exception {
+        given(areaManagementService.delete(1L)).willThrow(new EventLayoutLockedException("판매 시작"));
+
+        mockMvc.perform(delete(baseUrl + "/delete/id/1"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("EVENT_LAYOUT_LOCKED"));
     }
 
     @WithMockUser(username = "admin", roles = {"ADMIN"})

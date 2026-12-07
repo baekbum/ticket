@@ -59,6 +59,6 @@ public class GatewayVirtualAccountExpirationCommands {
 
         GatewayPaymentStatus before = payment.getStatus();
         payment.expireVirtualAccount();
-        histories.saveAndFlush(GatewayPaymentHistory.virtualAccountExpired(payment, event, before));
+        histories.save(GatewayPaymentHistory.virtualAccountExpired(payment, event, before));
     }
 }

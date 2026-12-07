@@ -1,6 +1,7 @@
 package dev.bum.ticket_service.service.payment.refund;
 
 import dev.bum.common.feign.dto.CustomPageResponse;
+import dev.bum.common.service.paymentgateway.refund.GatewayPaymentRefundRequest;
 import dev.bum.common.service.paymentgateway.refund.PaymentRefundResult;
 import dev.bum.common.service.ticket.coupon.coupon.enums.UserCouponStatus;
 import dev.bum.common.service.ticket.payment.dto.PaymentRefundProcessCondRequest;
@@ -30,9 +31,7 @@ import dev.bum.ticket_service.service.reservation.reservation.CancellationTicket
 import dev.bum.ticket_service.service.seat.SeatCacheService;
 import dev.bum.ticket_service.service.ticket.TicketPurchaseCountService;
 
-import jakarta.persistence.criteria.JoinType;
-import jakarta.persistence.criteria.Predicate;
-
+import lombok.Builder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -41,7 +40,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -99,7 +97,7 @@ public class PaymentRefundProcessService {
         );
 
         Page<PaymentRefundProcessResponse> page = paymentRefundProcessJpaRepository
-                .findAll(makeSpec(normalizedCond), pageable)
+                .selectByCond(normalizedCond, pageable)
                 .map(PaymentRefundProcess::toResponse);
 
         return CustomPageResponse.of(
@@ -114,7 +112,7 @@ public class PaymentRefundProcessService {
     @Transactional(readOnly = true)
     public boolean hasUnfinishedRequest(Payment payment) {
 
-        return paymentRefundProcessJpaRepository.findFirstByReservationAndStatusInOrderByPaymentRefundProcessIdDesc(
+        return paymentRefundProcessJpaRepository.findFirstByRefundPaymentReservationAndStatusInOrderByPaymentRefundProcessIdDesc(
                 payment.getReservation(), List.of(PaymentRefundProcessStatus.REQUESTED,
                         PaymentRefundProcessStatus.GATEWAY_FAILED, PaymentRefundProcessStatus.GATEWAY_SUCCEEDED,
                         PaymentRefundProcessStatus.LOCAL_FAILED, PaymentRefundProcessStatus.WITHDRAW_REQUESTED)).isPresent();
@@ -147,17 +145,21 @@ public class PaymentRefundProcessService {
     public GatewayCheckTarget gatewayCheckTarget(Long processId) {
         PaymentRefundProcess process = findProcess(processId);
         requireReconciliationStatus(process.getStatus());
-        return new GatewayCheckTarget(process.getPayment().getPgPaymentId(),
-                process.getStatus() == PaymentRefundProcessStatus.LOCAL_SUCCEEDED, process.getRefundAmount() == 0);
+        return GatewayCheckTarget.builder()
+                .pgPaymentId(process.getPayment().getPgPaymentId())
+                .alreadyApplied(process.getStatus() == PaymentRefundProcessStatus.LOCAL_SUCCEEDED)
+                .zeroRefund(process.getRefundAmount() == 0)
+                .build();
     }
 
+    @Builder
     public record GatewayCheckTarget(String pgPaymentId, boolean alreadyApplied, boolean zeroRefund) {}
 
     @AuditLog(action = "PAYMENT_REFUND_PROCESS_GATEWAY_RECONCILE", targetType = "PAYMENT_REFUND_PROCESS")
     @Transactional
     public void applyVerifiedGatewayRefund(Long processId, PaymentRefundResult result) {
         PaymentRefundProcess process = lockProcess(processId);
-        var beforeStatus = process.getStatus();
+        PaymentRefundProcessStatus beforeStatus = process.getStatus();
         requireReconciliationStatus(beforeStatus);
         if (beforeStatus == PaymentRefundProcessStatus.LOCAL_SUCCEEDED) return;
 
@@ -166,7 +168,7 @@ public class PaymentRefundProcessService {
                 throw new IllegalArgumentException("금융 요청 없이 완료 가능한 환불인지 확인할 수 없습니다.");
             }
         } else {
-            var request = RefundGatewayRequestFactory.from(process, merchantId, refundAccountCipher);
+            GatewayPaymentRefundRequest request = RefundGatewayRequestFactory.from(process, merchantId, refundAccountCipher);
             String paymentId = process.getPayment().getPgPaymentId();
             String requestId = processId.toString();
             boolean matches = result != null && "SUCCEEDED".equals(result.outcome())
@@ -326,7 +328,7 @@ public class PaymentRefundProcessService {
             Payment payment
     ) {
 
-        if (paymentRefundHistoryJpaRepository.existsByPaymentRefundProcess(process,
+        if (paymentRefundHistoryJpaRepository.existsByPaymentRefundProcessAndEventType(process,
                 PaymentRefundHistoryType.LOCAL_APPLIED)) {
             throw new IllegalStateException("이미 환불 이력이 저장된 환불 처리입니다.");
         }
@@ -431,71 +433,6 @@ public class PaymentRefundProcessService {
                 discount.getUserCoupon().restore(LocalDateTime.now());
             }
         }
-    }
-
-    /**
-     * 검색 조건을 JPA 조회 조건으로 구성한다.
-     */
-    private Specification<PaymentRefundProcess> makeSpec(PaymentRefundProcessCondRequest cond) {
-
-        return (root, query, cb) -> {
-            List<Predicate> predicates = new ArrayList<>();
-            if (query.getResultType() != Long.class && query.getResultType() != long.class) {
-                root.fetch("refund", JoinType.LEFT)
-                        .fetch("payment", JoinType.LEFT)
-                        .fetch("reservation", JoinType.LEFT);
-            }
-
-            if (cond.getPaymentRefundProcessId() != null && cond.getPaymentRefundProcessId() > 0) {
-                predicates.add(
-                        cb.equal(
-                                root.get("paymentRefundProcessId"),
-                                cond.getPaymentRefundProcessId()));
-            }
-
-            if (cond.getReservationId() != null && cond.getReservationId() > 0) {
-                predicates.add(
-                        cb.equal(
-                                root.get("refund")
-                                        .get("payment")
-                                        .get("reservation")
-                                        .get("reservationId"),
-                                cond.getReservationId()));
-            }
-
-            if (cond.getPaymentId() != null && cond.getPaymentId() > 0) {
-                predicates.add(
-                        cb.equal(
-                                root.get("refund").get("payment").get("paymentId"),
-                                cond.getPaymentId()));
-            }
-
-            if (StringUtils.hasText(cond.getPaymentNo())) {
-                predicates.add(
-                        cb.like(
-                                root.get("refund").get("payment").get("paymentNo"),
-                                "%" + cond.getPaymentNo() + "%"));
-            }
-
-            if (cond.getMethod() != null) {
-                predicates.add(
-                        cb.equal(
-                                root.get("refund").get("payment").get("method"), cond.getMethod()));
-            }
-
-            if (StringUtils.hasText(cond.getStatus())) {
-                predicates.add(
-                        cb.equal(
-                                root.get("status"),
-                                PaymentRefundProcessStatus.valueOf(cond.getStatus())));
-            } else if (cond.getStatuses() != null && !cond.getStatuses().isEmpty()) {
-                predicates.add(root.get("status").in(cond.getStatuses().stream()
-                        .map(PaymentRefundProcessStatus::valueOf)
-                        .toList()));
-            }
-
-            return cb.and(predicates.toArray(new Predicate[0]));
-        };
     }
 
     /**

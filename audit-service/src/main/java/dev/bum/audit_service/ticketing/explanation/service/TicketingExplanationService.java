@@ -8,7 +8,9 @@ import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationSanct
 import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationSanctionRepository;
 import dev.bum.audit_service.ticketing.explanation.repository.TicketingExplanationDetailsRepository;
 import dev.bum.common.feign.dto.CustomPageResponse;
-import jakarta.persistence.criteria.Predicate;
+import dev.bum.common.kafka.event.InAppNotificationEvent;
+import dev.bum.common.notification.outbox.NotificationOutboxService;
+import dev.bum.common.service.ticket.notification.InAppNotificationType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -22,7 +24,6 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 
 import static dev.bum.audit_service.ticketing.explanation.dto.TicketingExplanation.*;
@@ -35,6 +36,7 @@ public class TicketingExplanationService {
     private final TicketingExplanationSanctionRepository sanctions;
     private final TicketingExplanationDetailsRepository details;
     private final TicketingDetectionLogJpaRepository detections;
+    private final NotificationOutboxService notificationOutbox;
 
     @Transactional
     public Case openFromDetection(long logId, String actor, Note request) {
@@ -47,7 +49,9 @@ public class TicketingExplanationService {
         }
 
         TicketingExplanationEntity explanation = explanations.findByDetectionLogId(logId)
-                .orElseGet(() -> explanations.save(new TicketingExplanationEntity(detection)));
+                .orElseGet(() -> explanations.save(TicketingExplanationEntity.builder()
+                        .detectionLog(detection)
+                        .build()));
 
         if (explanation.getStatus() == Status.PENDING_REVIEW) {
             String note = request != null && StringUtils.hasText(request.note()) ? request.note().strip() : null;
@@ -60,17 +64,7 @@ public class TicketingExplanationService {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public CustomPageResponse<Case> list(Long eventId, String userId, Status status, int page, int size) {
 
-        return response(explanations.findAll((root, query, cb) -> {
-            List<Predicate> conditions = new ArrayList<>();
-
-            if (eventId != null) conditions.add(cb.equal(root.get("detectionLog").get("eventId"), eventId));
-
-            if (StringUtils.hasText(userId)) conditions.add(cb.equal(root.get("detectionLog").get("userId"), userId.strip()));
-
-            if (status != null) conditions.add(cb.equal(root.get("status"), status));
-
-            return cb.and(conditions.toArray(Predicate[]::new));
-        }, pageRequest(page, size, "id")).map(TicketingExplanationEntity::toCase));
+        return response(explanations.selectByCond(eventId, userId, status, pageRequest(page, size, "id")).map(TicketingExplanationEntity::toCase));
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -78,10 +72,7 @@ public class TicketingExplanationService {
 
         requireUser(userId);
 
-        return response(explanations.findAll((root, query, cb) -> cb.and(
-                cb.equal(root.get("detectionLog").get("userId"), userId),
-                cb.isNotNull(root.get("explanationRequestedAt"))
-        ), pageRequest(page, size, "explanationRequestedAt", "id")).map(TicketingExplanationEntity::toMyCase));
+        return response(explanations.selectMine(userId, pageRequest(page, size, "explanationRequestedAt", "id")).map(TicketingExplanationEntity::toMyCase));
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -89,13 +80,13 @@ public class TicketingExplanationService {
 
         TicketingExplanationEntity explanation = explanations.findById(id).orElseThrow(this::notFound);
 
-        return new Detail(
-                explanation.toCase(),
-                details.history(id),
-                details.submissions(id),
-                explanation.toCancellationTarget(),
-                sanctions.findById(id).map(TicketingExplanationSanctionEntity::toResult).orElse(null)
-        );
+        return Detail.builder()
+                .explanation(explanation.toCase())
+                .history(details.history(id))
+                .submissions(details.submissions(id))
+                .cancellationTarget(explanation.toCancellationTarget())
+                .sanction(sanctions.findById(id).map(TicketingExplanationSanctionEntity::toResult).orElse(null))
+                .build();
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -169,8 +160,19 @@ public class TicketingExplanationService {
 
     private void transition(TicketingExplanationEntity explanation, Action action, Status status, String actor, String note) {
 
-        explanation.transition(action, status, actor, note, Instant.now());
+        Instant now = Instant.now();
+        explanation.transition(action, status, actor, note, now);
         details.record(explanation, action, actor, note);
+        if (action == Action.REQUEST || action == Action.REQUEST_AGAIN) {
+            notificationOutbox.enqueue(InAppNotificationEvent.builder()
+                    .type(action == Action.REQUEST ? InAppNotificationType.EXPLANATION_REQUESTED
+                            : InAppNotificationType.REEXPLANATION_REQUESTED)
+                    .recipientUserId(explanation.getDetectionLog().getUserId())
+                    .sourceId(explanation.getId())
+                    .requestRound(explanation.getCurrentRound())
+                    .requestedAt(now)
+                    .build());
+        }
     }
 
     private TicketingExplanationEntity findMine(long id, String userId) {

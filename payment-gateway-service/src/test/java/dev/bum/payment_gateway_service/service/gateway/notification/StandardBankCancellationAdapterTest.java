@@ -36,8 +36,14 @@ class StandardBankCancellationAdapterTest {
             path.set(exchange.getRequestURI().getRawPath());
             var response = BankCancellationNotificationResponse.of(event);
             if (mode.get().equals("WRONG")) {
-                response = new BankCancellationNotificationResponse("other-event", response.merchantId(), response.pgPaymentId(),
-                        response.merchantPaymentNo(), response.amount(), response.outcome());
+                response = BankCancellationNotificationResponse.builder()
+                        .eventId("other-event")
+                        .merchantId(response.merchantId())
+                        .pgPaymentId(response.pgPaymentId())
+                        .merchantPaymentNo(response.merchantPaymentNo())
+                        .amount(response.amount())
+                        .outcome(response.outcome())
+                        .build();
             }
             byte[] body = mode.get().equals("EMPTY") ? new byte[0] : json.writeValueAsBytes(response);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
@@ -87,9 +93,21 @@ class StandardBankCancellationAdapterTest {
 
     BankCancellationNotification event(String outcome) {
         String id = "20261110550e8400-e29b-41d4-a716-446655440000";
-        return new BankCancellationNotification(1, id + ":CANCEL:INITIAL", 1L, id, "PAY-1", "buyer",
-                PaymentMethod.BANK_TRANSFER, new BigDecimal("100"), "1111-123456", BankCompany.KB, outcome,
-                outcome.equals("CANCELLED") ? "PG_MERCHANT_CANCELLED" : "ALREADY_DEPOSITED",
-                outcome.equals("CANCELLED") ? LocalDateTime.of(2026, 11, 10, 15, 0) : null, false);
+        return BankCancellationNotification.builder()
+                .version(1)
+                .eventId(id + ":CANCEL:INITIAL")
+                .merchantId(1L)
+                .pgPaymentId(id)
+                .merchantPaymentNo("PAY-1")
+                .buyerReference("buyer")
+                .paymentMethod(PaymentMethod.BANK_TRANSFER)
+                .amount(new BigDecimal("100"))
+                .accountNumber("1111-123456")
+                .bankCompany(BankCompany.KB)
+                .outcome(outcome)
+                .reason(outcome.equals("CANCELLED") ? "PG_MERCHANT_CANCELLED" : "ALREADY_DEPOSITED")
+                .cancelledAt(outcome.equals("CANCELLED") ? LocalDateTime.of(2026, 11, 10, 15, 0) : null)
+                .fundsReturned(false)
+                .build();
     }
 }

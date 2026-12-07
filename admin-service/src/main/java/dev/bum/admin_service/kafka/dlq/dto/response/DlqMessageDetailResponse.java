@@ -1,5 +1,6 @@
 package dev.bum.admin_service.kafka.dlq.dto.response;
 
+import lombok.Builder;
 import lombok.Getter;
 
 import java.time.LocalDateTime;
@@ -66,6 +67,7 @@ public class DlqMessageDetailResponse {
     private final String modifiedPayload;
 
     // 전달받은 값으로 실패 메시지 객체를 초기화한다.
+    @Builder
     public DlqMessageDetailResponse(
             String dltTopic,
             int partition,

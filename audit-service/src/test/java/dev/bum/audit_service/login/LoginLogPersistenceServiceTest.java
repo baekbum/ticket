@@ -10,7 +10,6 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.domain.Specification;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -19,6 +18,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -61,13 +61,13 @@ class LoginLogPersistenceServiceTest {
                 .size(500)
                 .sort(List.of("loginId-asc", "unknown-desc"))
                 .build();
-        given(repository.findAll(any(Specification.class), any(Pageable.class)))
+        given(repository.selectByCond(eq(cond), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of(loginLogEntity()), PageRequest.of(0, 100), 1));
 
         CustomPageResponse<LoginLogResponse> response = service.selectByCond(cond);
 
         ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
-        verify(repository).findAll(any(Specification.class), pageableCaptor.capture());
+        verify(repository).selectByCond(eq(cond), pageableCaptor.capture());
         Pageable pageable = pageableCaptor.getValue();
         assertThat(pageable.getPageNumber()).isZero();
         assertThat(pageable.getPageSize()).isEqualTo(100);
@@ -80,13 +80,13 @@ class LoginLogPersistenceServiceTest {
     @DisplayName("내 로그인 기록은 최신순으로 조회하고 사용자용 필드만 반환")
     @SuppressWarnings("unchecked")
     void selectMine_returns_user_login_history_in_latest_order() {
-        given(repository.findAll(any(Specification.class), any(Pageable.class)))
+        given(repository.selectMine(eq("user01"), any(LocalDateTime.class), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of(loginLogEntity()), PageRequest.of(0, 10), 1));
 
         CustomPageResponse<MyLoginLogResponse> response = service.selectMine("USER01", 0, 5, 30);
 
         ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
-        verify(repository).findAll(any(Specification.class), pageableCaptor.capture());
+        verify(repository).selectMine(eq("user01"), any(LocalDateTime.class), pageableCaptor.capture());
         Pageable pageable = pageableCaptor.getValue();
         assertThat(pageable.getSort().getOrderFor("occurredAt").isDescending()).isTrue();
         assertThat(response.getContent()).singleElement().satisfies(item -> {

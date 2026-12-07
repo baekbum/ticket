@@ -3,6 +3,8 @@ package dev.bum.ticket_service.jpa.event.policy;
 import dev.bum.common.kafka.event.EventQueuePolicyEvent;
 import dev.bum.ticket_service.jpa.event.event.Event;
 import jakarta.persistence.*;
+import lombok.AccessLevel;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
@@ -69,16 +71,23 @@ public class EventPolicyOutbox {
     // 처리 시점의 데이터를 스냅샷으로 구성한다.
     public static EventPolicyOutbox snapshot(Event event, boolean deleted) {
 
-        EventPolicyOutbox row = new EventPolicyOutbox();
-        row.eventId = event.getEventId();
-        row.status = deleted ? "DELETED" : event.getStatus() == null ? "INVALID" : event.getStatus().name();
-        row.saleStartAt = epoch(event.getSaleStartAt());
-        row.saleEndAt = epoch(event.getSaleEndAt());
-        row.eventDateTime = epoch(event.getEventDateTime());
-        row.admissionSize = event.getQueueAdmissionSize();
-        row.createdAt = LocalDateTime.now();
-        row.nextAttemptAt = row.createdAt;
-        return row;
+        return builder()
+                .event(event)
+                .deleted(deleted)
+                .build();
+    }
+
+    @Builder(access = AccessLevel.PRIVATE)
+    private EventPolicyOutbox(Event event, boolean deleted) {
+
+        this.eventId = event.getEventId();
+        this.status = deleted ? "DELETED" : event.getStatus() == null ? "INVALID" : event.getStatus().name();
+        this.saleStartAt = epoch(event.getSaleStartAt());
+        this.saleEndAt = epoch(event.getSaleEndAt());
+        this.eventDateTime = epoch(event.getEventDateTime());
+        this.admissionSize = event.getQueueAdmissionSize();
+        this.createdAt = LocalDateTime.now();
+        this.nextAttemptAt = this.createdAt;
     }
 
     // 날짜와 시각을 에포크 기준 값으로 변환한다.
@@ -90,7 +99,15 @@ public class EventPolicyOutbox {
     // 처리 결과에 대응하는 안내 메시지를 반환한다.
     public EventQueuePolicyEvent message() {
 
-        return new EventQueuePolicyEvent(eventId, outboxId, status, saleStartAt, saleEndAt, eventDateTime, admissionSize);
+        return EventQueuePolicyEvent.builder()
+                .eventId(eventId)
+                .version(outboxId)
+                .status(status)
+                .saleStartAt(saleStartAt)
+                .saleEndAt(saleEndAt)
+                .eventDateTime(eventDateTime)
+                .admissionSize(admissionSize)
+                .build();
     }
 
     // 공연 처리에서 전달 완료 상태를 반영한다.

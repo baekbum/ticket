@@ -58,13 +58,13 @@ public class PrometheusQueryClient {
                     ? parseDouble(value.get(1).asText())
                     : null;
 
-            details.add(new FailureMetricDetailResponse(
-                    serviceNameOf(labels),
-                    labels.get("job"),
-                    labels.get("instance"),
-                    numericValue,
-                    labels
-            ));
+            details.add(FailureMetricDetailResponse.builder()
+                    .name(serviceNameOf(labels))
+                    .job(labels.get("job"))
+                    .instance(labels.get("instance"))
+                    .value(numericValue)
+                    .labels(labels)
+                    .build());
         }
         return details;
     }

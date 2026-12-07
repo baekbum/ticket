@@ -1,15 +1,23 @@
 package dev.bum.payment_gateway_service.support.merchant;
 
+import dev.bum.payment_gateway_service.jpa.merchant.Merchant;
+import dev.bum.payment_gateway_service.jpa.merchant.MerchantJpaRepository;
 import dev.bum.payment_gateway_service.security.merchant.MerchantCredentialKey;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.autoconfigure.domain.EntityScan;
+import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
+import org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.core.env.MapPropertySource;
+import org.springframework.core.env.MutablePropertySources;
+import org.springframework.core.env.StandardEnvironment;
+import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.transaction.annotation.EnableTransactionManagement;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
+import java.util.Map;
 
 public final class MerchantCredentialIssueCommand {
 
@@ -17,7 +25,7 @@ public final class MerchantCredentialIssueCommand {
     private MerchantCredentialIssueCommand() {
     }
 
-    // 원문 키는 로그가 아닌 새 로컬 설정 파일에만 제공한다. 기존 파일이나 키를 자동 덮어쓰지 않는다.
+    // 원문 키는 새 로컬 설정 파일에만 제공한다.
     public static void main(String[] args) throws Exception {
 
         if (args.length != 3 || !args[0].matches("[1-9][0-9]{0,18}")) {
@@ -27,41 +35,24 @@ public final class MerchantCredentialIssueCommand {
         long merchantId = Long.parseLong(args[0]);
         String credentialKey = MerchantCredentialKey.generate(args[1]);
         Path output = Path.of(args[2]).toAbsolutePath().normalize();
-        String config = "app.payment-gateway.merchant-id=" + merchantId + System.lineSeparator()
-                + "app.payment-gateway.credential-key=" + credentialKey + System.lineSeparator();
 
         if (Files.exists(output) || !Files.isDirectory(output.getParent())) {
             throw new IllegalArgumentException("출력 파일은 기존 디렉터리 아래의 새 파일이어야 합니다.");
         }
 
-        try (Connection connection = DriverManager.getConnection(requiredEnvironment("PG_CREDENTIAL_DB_URL"),
-                requiredEnvironment("PG_CREDENTIAL_DB_USER"), requiredEnvironment("PG_CREDENTIAL_DB_PASSWORD"))) {
-            connection.setAutoCommit(false);
-
-            try (PreparedStatement lock = connection.prepareStatement(
-                    "select credential_hash from merchants where merchant_id = ? for update")) {
-                lock.setLong(1, merchantId);
-
-                try (ResultSet merchant = lock.executeQuery()) {
-                    if (!merchant.next()) {
-                        throw new IllegalArgumentException("발급 대상 가맹점이 없습니다.");
-                    }
-                }
-
-                try (PreparedStatement update = connection.prepareStatement(
-                        "update merchants set credential_hash = ?, updated_at = current_timestamp where merchant_id = ?")) {
-                    update.setString(1, MerchantCredentialKey.hash(credentialKey));
-                    update.setLong(2, merchantId);
-                    update.executeUpdate();
-                }
-
-                Files.writeString(output, config, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
-                connection.commit();
-            } catch (Exception exception) {
-                connection.rollback();
-                // 커밋 응답 유실 가능성이 있으므로 생성된 키 파일은 지우지 않고 운영자가 DB 해시와 대조한다.
-                throw exception;
-            }
+        Map<String, Object> settings = Map.of(
+                "spring.datasource.url", requiredEnvironment("PG_CREDENTIAL_DB_URL"),
+                "spring.datasource.username", requiredEnvironment("PG_CREDENTIAL_DB_USER"),
+                "spring.datasource.password", requiredEnvironment("PG_CREDENTIAL_DB_PASSWORD"),
+                "spring.jpa.hibernate.ddl-auto", "none");
+        try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
+            MutablePropertySources properties = context.getEnvironment().getPropertySources();
+            properties.remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME);
+            properties.remove(StandardEnvironment.SYSTEM_PROPERTIES_PROPERTY_SOURCE_NAME);
+            properties.addFirst(new MapPropertySource("credentialDb", settings));
+            context.register(CredentialJpaConfiguration.class);
+            context.refresh();
+            context.getBean(MerchantCredentialIssuer.class).issue(merchantId, credentialKey, output);
         }
 
         System.out.println("가맹점 키를 발급했습니다. 원문 키 설정 파일: " + output);
@@ -77,5 +68,18 @@ public final class MerchantCredentialIssueCommand {
         }
 
         return value;
+    }
+
+    // 발급 명령에서만 이 설정을 등록해 PG 서버의 일반 구성과 분리한다.
+    @ImportAutoConfiguration({DataSourceAutoConfiguration.class, HibernateJpaAutoConfiguration.class})
+    @EntityScan(basePackageClasses = Merchant.class)
+    @EnableJpaRepositories(basePackageClasses = MerchantJpaRepository.class)
+    @EnableTransactionManagement
+    static class CredentialJpaConfiguration {
+
+        @Bean
+        MerchantCredentialIssuer merchantCredentialIssuer(MerchantJpaRepository merchants) {
+            return new MerchantCredentialIssuer(merchants);
+        }
     }
 }
