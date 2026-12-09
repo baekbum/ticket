@@ -11,6 +11,5 @@ RUN apk add --no-cache curl fontconfig font-dejavu \
     && chown -R ticksy:ticksy /app
 ARG SERVICE
 COPY --from=build /src/${SERVICE}/build/libs/${SERVICE}-0.0.1-SNAPSHOT.jar /app/app.jar
-COPY infra/production/java-entrypoint.sh /usr/local/bin/ticksy
 USER ticksy
-ENTRYPOINT ["sh", "/usr/local/bin/ticksy"]
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75.0", "-Dfile.encoding=UTF-8", "-jar", "/app/app.jar"]

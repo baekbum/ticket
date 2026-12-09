@@ -1,4 +1,0 @@
-tls_server_config:
-  cert_file: /run/ticksy/tls.crt
-  key_file: /run/ticksy/tls.key
-  min_version: TLS12

@@ -19,7 +19,14 @@ fi
 
 checksum=$(openssl dgst -sha256 -r "$migration")
 checksum=${checksum%% *}
-compose_file="$(cd "$(dirname "${BASH_SOURCE[0]}")" && (pwd -W 2>/dev/null || pwd -P))/compose.yaml"
+compose_file="$(cd "$(dirname "${BASH_SOURCE[0]}")" && (pwd -W 2>/dev/null || pwd -P))/compose.yml"
+if [[ "$service" == ticket ]]; then
+    db_service=ticket-db-1
+    db_command='PGPASSWORD="$TICKET_DB_PASSWORD" exec psql -X -v ON_ERROR_STOP=1 -v "version=$1" -v "checksum=$2" -h ticket-db-proxy -p 5000 -U ticket_app -d ticket'
+else
+    db_service="$service-db"
+    db_command='exec psql -X -v ON_ERROR_STOP=1 -v "version=$1" -v "checksum=$2" -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+fi
 {
     cat <<'SQL'
 BEGIN;
@@ -48,6 +55,5 @@ DO $$ BEGIN RAISE EXCEPTION 'This migration version has a different checksum'; E
 \endif
 COMMIT;
 SQL
-} | docker compose --env-file "$env_file" -f "$compose_file" exec -T "$service-db" \
-    sh -ec 'exec psql -X -v ON_ERROR_STOP=1 -v "version=$1" -v "checksum=$2" -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
-    _ "$version" "$checksum"
+} | docker compose --env-file "$env_file" -f "$compose_file" exec -T "$db_service" \
+    sh -ec "$db_command" _ "$version" "$checksum"

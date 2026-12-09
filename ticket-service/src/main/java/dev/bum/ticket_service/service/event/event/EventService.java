@@ -11,6 +11,7 @@ import dev.bum.common.service.ticket.event.event.enums.EventGenre;
 import dev.bum.common.service.ticket.event.event.enums.EventSearchField;
 import dev.bum.common.service.ticket.event.event.enums.EventStatus;
 import dev.bum.common.service.ticket.seat.enums.SeatGrade;
+import dev.bum.ticket_service.config.database.ReplicaRead;
 import dev.bum.ticket_service.exception.event.EventNotExistException;
 import dev.bum.ticket_service.jpa.area.Area;
 import dev.bum.ticket_service.jpa.area.AreaJpaRepository;
@@ -53,6 +54,7 @@ public class EventService {
     /**
      * 공연 정보를 조회한다.
      */
+    @ReplicaRead
     @Transactional(readOnly = true)
     public CustomPageResponse<EventCardResponse> search(String keyword, EventSearchField field, int page, int size) {
 
@@ -177,6 +179,7 @@ public class EventService {
     /**
      * 판매 중인 공연을 가까운 일정 순으로 조회한다.
      */
+    @ReplicaRead
     @Transactional(readOnly = true)
     public List<EventCardResponse> selectSoonestOnSaleCards() {
 
@@ -188,6 +191,7 @@ public class EventService {
     /**
      * 페스티벌 공연 카드 목록을 조회한다.
      */
+    @ReplicaRead
     @Transactional(readOnly = true)
     public List<EventCardResponse> selectFestivalCards() {
 
@@ -199,6 +203,7 @@ public class EventService {
     /**
      * 판매 시작을 앞둔 공연 카드 목록을 조회한다.
      */
+    @ReplicaRead
     @Transactional(readOnly = true)
     public List<EventCardResponse> selectOpenSoonCards() {
 
@@ -210,6 +215,7 @@ public class EventService {
     /**
      * 주간 추천 공연 카드 목록을 조회한다.
      */
+    @ReplicaRead
     @Transactional(readOnly = true)
     public List<EventCardResponse> selectWeeklyRecommendedCards() {
 
@@ -221,6 +227,7 @@ public class EventService {
     /**
      * 콘서트 공연 카드 목록을 조회한다.
      */
+    @ReplicaRead
     @Transactional(readOnly = true)
     public List<EventCardResponse> selectConcertCards(String sort, int page, int size) {
 
@@ -230,6 +237,7 @@ public class EventService {
     /**
      * 지정한 장르의 공연 카드 목록을 조회한다.
      */
+    @ReplicaRead
     @Transactional(readOnly = true)
     public List<EventCardResponse> selectGenreCards(EventGenre genre, String sort, int page, int size) {
 

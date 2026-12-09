@@ -78,8 +78,3 @@ common/src/*
 **/*.pem
 **/*.p12
 **/*.jks
-!infra
-infra/*
-!infra/production
-infra/production/*
-!infra/production/java-entrypoint.sh

@@ -1,12 +1,12 @@
 name: ${TICKSY_PROJECT_NAME:-ticksy-production}
 
 x-app: &app
-  restart: unless-stopped
+  restart: "${TICKSY_RESTART_POLICY:-unless-stopped}"
   mem_limit: ${TICKSY_APP_MEMORY_LIMIT:-768m}
   networks: [ticket-network]
   stop_grace_period: 45s
   healthcheck:
-    test: ["CMD-SHELL", "curl --fail --silent --show-error --max-time 6 --cacert /run/ticksy/ca.crt --connect-to \"$$TLS_SERVER_NAME:8443:127.0.0.1:8443\" \"https://$$TLS_SERVER_NAME:8443/actuator/health\""]
+    test: ["CMD-SHELL", "curl --fail --silent --show-error --max-time 6 http://127.0.0.1:8080/actuator/health"]
     interval: 10s
     timeout: 8s
     start_period: 360s
@@ -14,10 +14,9 @@ x-app: &app
 
 x-app-env: &app-env
   SPRING_PROFILES_ACTIVE: prod
-  SERVER_PORT: "8443"
-  SERVER_SSL_ENABLED: "true"
-  SERVER_SSL_CERTIFICATE: file:/run/ticksy/tls.crt
-  SERVER_SSL_CERTIFICATEPRIVATEKEY: file:/run/ticksy/tls.key
+  SERVER_PORT: "8080"
+  SERVER_SSL_ENABLED: "false"
+  SERVER_FORWARD_HEADERS_STRATEGY: native
   SERVER_SHUTDOWN: graceful
   SPRING_LIFECYCLE_TIMEOUTPERSHUTDOWNPHASE: 30s
   TOKEN_SECRET: ${TOKEN_SECRET:?Set TOKEN_SECRET}
@@ -26,7 +25,7 @@ x-app-env: &app-env
   TOKEN_STATE_REDIS_PASSWORD: ${REFRESH_REDIS_PASSWORD:?Set REFRESH_REDIS_PASSWORD}
   KAFKA_SERVER: kafka:29092
   MANAGEMENT_TRACING_ENABLED: "${MANAGEMENT_TRACING_ENABLED:-false}"
-  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: "${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-https://otel-collector:4318/v1/traces}"
+  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: "${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-http://otel-collector:4318/v1/traces}"
   APP_KAFKA_DLT_SLACK_ENABLED: "${APP_KAFKA_DLT_SLACK_ENABLED:-false}"
   SLACK_WEBHOOK_URL: "${SLACK_WEBHOOK_URL:-}"
   APP_ADMIN_DLQ_URL: "https://${TICKSY_PUBLIC_HOST:?Set TICKSY_PUBLIC_HOST}/admin/?menu=kafkaDlq"
@@ -38,7 +37,7 @@ x-db-env: &db-env
 
 x-db: &db
   image: postgres:16-alpine
-  restart: unless-stopped
+  restart: "${TICKSY_RESTART_POLICY:-unless-stopped}"
   networks: [ticket-network]
   healthcheck:
     test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
@@ -49,7 +48,7 @@ x-db: &db
 
 x-redis: &redis
   image: redis:7.4-alpine
-  restart: unless-stopped
+  restart: "${TICKSY_RESTART_POLICY:-unless-stopped}"
   networks: [ticket-network]
   command: ["sh", "-ec", "exec redis-server --appendonly yes --appendfsync everysec --maxmemory-policy noeviction --requirepass \"$$REDIS_PASSWORD\""]
   healthcheck:
@@ -57,6 +56,63 @@ x-redis: &redis
     interval: 5s
     timeout: 3s
     retries: 20
+
+x-ticket-db: &ticket-db
+  image: ${TICKSY_PROJECT_NAME:-ticksy-production}/patroni-pg16:${TICKSY_IMAGE_TAG:-local}
+  build: {context: ./ticket-db}
+  restart: "${TICKSY_RESTART_POLICY:-unless-stopped}"
+  networks: [ticket-network]
+  shm_size: 256m
+  stop_grace_period: 30s
+  healthcheck:
+    test: ["CMD-SHELL", "curl -fsS --max-time 2 http://127.0.0.1:8008/health"]
+    interval: 5s
+    timeout: 3s
+    start_period: 90s
+    retries: 12
+
+x-ticket-db-env: &ticket-db-env
+  PATRONI_SUPERUSER_USERNAME: postgres
+  PATRONI_SUPERUSER_PASSWORD: ${TICKET_DB_SUPERUSER_PASSWORD:?Set TICKET_DB_SUPERUSER_PASSWORD}
+  PATRONI_REPLICATION_USERNAME: ticket_replication
+  PATRONI_REPLICATION_PASSWORD: ${TICKET_DB_REPLICATION_PASSWORD:?Set TICKET_DB_REPLICATION_PASSWORD}
+  PATRONI_RESTAPI_USERNAME: ticksy_operator
+  PATRONI_RESTAPI_PASSWORD: ${TICKET_DB_OPERATOR_PASSWORD:?Set TICKET_DB_OPERATOR_PASSWORD}
+  TICKET_DB_PASSWORD: ${TICKET_DB_PASSWORD:?Set TICKET_DB_PASSWORD}
+  TICKET_DB_MONITOR_PASSWORD: ${TICKET_DB_MONITOR_PASSWORD:?Set TICKET_DB_MONITOR_PASSWORD}
+  TICKET_DB_INITIALIZE_SCHEMA: "${TICKET_DB_INITIALIZE_SCHEMA:-true}"
+
+x-ticket-etcd: &ticket-etcd
+  image: ${TICKSY_ETCD_IMAGE:-quay.io/coreos/etcd:v3.5.21}
+  restart: "${TICKSY_RESTART_POLICY:-unless-stopped}"
+  networks: [ticket-network]
+  entrypoint: ["/usr/local/bin/etcd"]
+  command: []
+  healthcheck:
+    test: ["CMD", "/usr/local/bin/etcdctl", "--endpoints=http://127.0.0.1:2379", "endpoint", "health"]
+    interval: 5s
+    timeout: 4s
+    retries: 12
+
+x-ticket-etcd-env: &ticket-etcd-env
+  ETCD_DATA_DIR: /etcd-data
+  ETCD_LISTEN_CLIENT_URLS: http://0.0.0.0:2379
+  ETCD_LISTEN_PEER_URLS: http://0.0.0.0:2380
+  ETCD_INITIAL_CLUSTER: ticket-etcd-1=http://ticket-etcd-1:2380,ticket-etcd-2=http://ticket-etcd-2:2380,ticket-etcd-3=http://ticket-etcd-3:2380
+  ETCD_INITIAL_CLUSTER_STATE: new
+  ETCD_INITIAL_CLUSTER_TOKEN: ticksy-ticket-db
+  ETCD_AUTO_COMPACTION_MODE: periodic
+  ETCD_AUTO_COMPACTION_RETENTION: 1h
+
+x-ticket-exporter: &ticket-exporter
+  image: prometheuscommunity/postgres-exporter:v0.17.1
+  restart: "${TICKSY_RESTART_POLICY:-unless-stopped}"
+  networks: [ticket-network]
+  command: ["--collector.stat_statements", "--collector.stat_wal_receiver", "--collector.replication_slot", "--collector.xlog_location"]
+
+x-ticket-exporter-env: &ticket-exporter-env
+  DATA_SOURCE_USER: ticket_monitor
+  DATA_SOURCE_PASS: ${TICKET_DB_MONITOR_PASSWORD:?Set TICKET_DB_MONITOR_PASSWORD}
 
 services:
   auth-service:
@@ -69,17 +125,12 @@ services:
         SERVICE: auth-service
     environment:
       <<: [*app-env, *db-env]
-      TLS_SERVER_NAME: auth-service
       SPRING_DATASOURCE_URL: jdbc:postgresql://auth-db:5432/auth
       SPRING_DATASOURCE_USERNAME: auth_app
       SPRING_DATASOURCE_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD}
       SPRING_DATA_REDIS_HOST: refresh-redis
       SPRING_DATA_REDIS_PORT: "6379"
       SPRING_DATA_REDIS_PASSWORD: ${REFRESH_REDIS_PASSWORD:?Set REFRESH_REDIS_PASSWORD}
-    volumes:
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/auth-service.crt:/run/ticksy/tls.crt:ro
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/auth-service.key:/run/ticksy/tls.key:ro
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/ca.crt:/run/ticksy/ca.crt:ro
     depends_on:
       auth-db: {condition: service_healthy}
       refresh-redis: {condition: service_healthy}
@@ -95,14 +146,9 @@ services:
         SERVICE: user-service
     environment:
       <<: [*app-env, *db-env]
-      TLS_SERVER_NAME: user-service
       SPRING_DATASOURCE_URL: jdbc:postgresql://user-db:5432/user
       SPRING_DATASOURCE_USERNAME: user_app
       SPRING_DATASOURCE_PASSWORD: ${USER_DB_PASSWORD:?Set USER_DB_PASSWORD}
-    volumes:
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/user-service.crt:/run/ticksy/tls.crt:ro
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/user-service.key:/run/ticksy/tls.key:ro
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/ca.crt:/run/ticksy/ca.crt:ro
     depends_on:
       user-db: {condition: service_healthy}
       refresh-redis: {condition: service_healthy}
@@ -120,28 +166,26 @@ services:
       replicas: 2
     environment:
       <<: [*app-env, *db-env]
-      TLS_SERVER_NAME: ticket-service
-      SPRING_DATASOURCE_URL: jdbc:postgresql://ticket-db:5432/ticket
+      SPRING_DATASOURCE_URL: jdbc:postgresql://ticket-db-proxy:5000/ticket?connectTimeout=3&socketTimeout=20&tcpKeepAlive=true
+      APP_TICKET_DATASOURCE_REPLICA_URL: jdbc:postgresql://ticket-db-proxy:5001/ticket?connectTimeout=3&socketTimeout=20&tcpKeepAlive=true
+      APP_TICKET_DATASOURCE_REPLICA_POOL_SIZE: "${TICKSY_TICKET_READ_POOL_SIZE:-6}"
       SPRING_DATASOURCE_USERNAME: ticket_app
       SPRING_DATASOURCE_PASSWORD: ${TICKET_DB_PASSWORD:?Set TICKET_DB_PASSWORD}
       SPRING_DATA_REDIS_HOST: seat-redis
       SPRING_DATA_REDIS_PORT: "6379"
       SPRING_DATA_REDIS_PASSWORD: ${SEAT_REDIS_PASSWORD:?Set SEAT_REDIS_PASSWORD}
       APP_INTERNAL_SERVICE_TOKEN: ${APP_INTERNAL_SERVICE_TOKEN:?Set APP_INTERNAL_SERVICE_TOKEN}
-      APP_QUEUE_BASE_URL: https://queue-service:8443
-      APP_PAYMENT_GATEWAY_BASE_URL: https://payment-gateway-service:8443
+      APP_QUEUE_BASE_URL: http://queue-service:8080
+      APP_PAYMENT_GATEWAY_BASE_URL: http://payment-gateway-service:8080
       APP_PG_MERCHANT_ID: "${APP_PG_MERCHANT_ID:-1}"
       APP_PG_CREDENTIAL_KEY: "${APP_PG_CREDENTIAL_KEY:-}"
       APP_REFUND_ACCOUNT_ENCRYPTION_KEY: ${APP_REFUND_ACCOUNT_ENCRYPTION_KEY:?Set APP_REFUND_ACCOUNT_ENCRYPTION_KEY}
       APP_UPLOAD_ROOT: /app/uploads
       APP_TICKET_SCHEDULER_COORDINATION_ENABLED: "true"
     volumes:
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/ticket-service.crt:/run/ticksy/tls.crt:ro
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/ticket-service.key:/run/ticksy/tls.key:ro
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/ca.crt:/run/ticksy/ca.crt:ro
       - ticket-uploads-data:/app/uploads
     depends_on:
-      ticket-db: {condition: service_healthy}
+      ticket-db-proxy: {condition: service_healthy}
       refresh-redis: {condition: service_healthy}
       kafka: {condition: service_healthy}
       seat-redis: {condition: service_healthy}
@@ -158,15 +202,10 @@ services:
       replicas: 3
     environment:
       <<: *app-env
-      TLS_SERVER_NAME: queue-service
       SPRING_DATA_REDIS_HOST: queue-redis
       SPRING_DATA_REDIS_PORT: "6379"
       SPRING_DATA_REDIS_PASSWORD: ${QUEUE_REDIS_PASSWORD:?Set QUEUE_REDIS_PASSWORD}
       APP_QUEUE_ADMISSION_SIZE: "${APP_QUEUE_ADMISSION_SIZE:-1000}"
-    volumes:
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/queue-service.crt:/run/ticksy/tls.crt:ro
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/queue-service.key:/run/ticksy/tls.key:ro
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/ca.crt:/run/ticksy/ca.crt:ro
     depends_on:
       refresh-redis: {condition: service_healthy}
       kafka: {condition: service_healthy}
@@ -182,17 +221,12 @@ services:
         SERVICE: audit-service
     environment:
       <<: [*app-env, *db-env]
-      TLS_SERVER_NAME: audit-service
       SPRING_DATASOURCE_URL: jdbc:postgresql://audit-db:5432/audit
       SPRING_DATASOURCE_USERNAME: audit_app
       SPRING_DATASOURCE_PASSWORD: ${AUDIT_DB_PASSWORD:?Set AUDIT_DB_PASSWORD}
-      APP_TICKETING_EXPLANATION_TICKET_URL: https://ticket-service:8443
-      APP_EXPLANATION_STORAGE_URL: https://support-service:8443
+      APP_TICKETING_EXPLANATION_TICKET_URL: http://ticket-service:8080
+      APP_EXPLANATION_STORAGE_URL: http://support-service:8080
       APP_EXPLANATION_STORAGE_TOKEN: ${APP_EXPLANATION_STORAGE_TOKEN:?Set APP_EXPLANATION_STORAGE_TOKEN}
-    volumes:
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/audit-service.crt:/run/ticksy/tls.crt:ro
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/audit-service.key:/run/ticksy/tls.key:ro
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/ca.crt:/run/ticksy/ca.crt:ro
     depends_on:
       audit-db: {condition: service_healthy}
       refresh-redis: {condition: service_healthy}
@@ -209,15 +243,10 @@ services:
         SERVICE: admin-service
     environment:
       <<: [*app-env, *db-env]
-      TLS_SERVER_NAME: admin-service
       SPRING_DATASOURCE_URL: jdbc:postgresql://admin-db:5432/admin
       SPRING_DATASOURCE_USERNAME: admin_app
       SPRING_DATASOURCE_PASSWORD: ${ADMIN_DB_PASSWORD:?Set ADMIN_DB_PASSWORD}
-      APP_MONITORING_PROMETHEUS_URL: "${APP_MONITORING_PROMETHEUS_URL:-https://prometheus:9090}"
-    volumes:
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/admin-service.crt:/run/ticksy/tls.crt:ro
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/admin-service.key:/run/ticksy/tls.key:ro
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/ca.crt:/run/ticksy/ca.crt:ro
+      APP_MONITORING_PROMETHEUS_URL: "${APP_MONITORING_PROMETHEUS_URL:-http://prometheus:9090}"
     depends_on:
       admin-db: {condition: service_healthy}
       refresh-redis: {condition: service_healthy}
@@ -233,16 +262,12 @@ services:
         SERVICE: support-service
     environment:
       <<: [*app-env, *db-env]
-      TLS_SERVER_NAME: support-service
       SPRING_DATASOURCE_URL: jdbc:postgresql://support-db:5432/support
       SPRING_DATASOURCE_USERNAME: support_app
       SPRING_DATASOURCE_PASSWORD: ${SUPPORT_DB_PASSWORD:?Set SUPPORT_DB_PASSWORD}
       APP_EXPLANATION_STORAGE_TOKEN: ${APP_EXPLANATION_STORAGE_TOKEN:?Set APP_EXPLANATION_STORAGE_TOKEN}
       APP_EXPLANATION_STORAGE_ROOT: /app/uploads/explanations
     volumes:
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/support-service.crt:/run/ticksy/tls.crt:ro
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/support-service.key:/run/ticksy/tls.key:ro
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/ca.crt:/run/ticksy/ca.crt:ro
       - support-uploads-data:/app/uploads/explanations
     depends_on:
       support-db: {condition: service_healthy}
@@ -259,7 +284,6 @@ services:
         SERVICE: payment-gateway-service
     environment:
       <<: [*app-env, *db-env]
-      TLS_SERVER_NAME: payment-gateway-service
       SPRING_DATASOURCE_URL: jdbc:postgresql://payment-gateway-db:5432/payment_gateway
       SPRING_DATASOURCE_USERNAME: payment_gateway_app
       SPRING_DATASOURCE_PASSWORD: ${PAYMENT_GATEWAY_DB_PASSWORD:?Set PAYMENT_GATEWAY_DB_PASSWORD}
@@ -267,14 +291,11 @@ services:
       APP_INTERNAL_SERVICE_TOKEN: ${APP_INTERNAL_SERVICE_TOKEN:?Set APP_INTERNAL_SERVICE_TOKEN}
       APP_PG_CHECKOUT_SIGNING_KEY: ${APP_PG_CHECKOUT_SIGNING_KEY:?Set APP_PG_CHECKOUT_SIGNING_KEY}
       APP_FINANCIAL_SIMULATION_TOKEN: ${APP_FINANCIAL_SIMULATION_TOKEN:?Set APP_FINANCIAL_SIMULATION_TOKEN}
-      APP_FINANCIAL_SIMULATION_BASE_URL: https://payment-gateway-service:8443
-      APP_BANK_GATEWAY_BASE_URL: https://payment-gateway-service:8443
+      APP_FINANCIAL_SIMULATION_BASE_URL: http://payment-gateway-service:8080
+      APP_BANK_GATEWAY_BASE_URL: http://payment-gateway-service:8080
       APP_MERCHANTS_NOTIFICATIONS_REQUIRE_HTTPS: "true"
+      APP_MERCHANTS_NOTIFICATIONS_INTERNAL_TICKET_ID: "${APP_PG_MERCHANT_ID:-1}"
       APP_MERCHANT_NOTIFICATION_ENCRYPTION_KEY: "${APP_MERCHANT_NOTIFICATION_ENCRYPTION_KEY:-${APP_INTERNAL_SERVICE_TOKEN:?Set APP_INTERNAL_SERVICE_TOKEN}}"
-    volumes:
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/payment-gateway-service.crt:/run/ticksy/tls.crt:ro
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/payment-gateway-service.key:/run/ticksy/tls.key:ro
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/ca.crt:/run/ticksy/ca.crt:ro
     depends_on:
       payment-gateway-db: {condition: service_healthy}
       refresh-redis: {condition: service_healthy}
@@ -302,16 +323,102 @@ services:
       - ../../user-service/src/main/resources/sql/schema.sql:/docker-entrypoint-initdb.d/010-schema.sql:ro
       - ./db/0002-notification-outbox.sql:/docker-entrypoint-initdb.d/020-notification-outbox.sql:ro
 
-  ticket-db:
-    <<: *db
+  ticket-db-1:
+    <<: *ticket-db
     environment:
-      POSTGRES_DB: ticket
-      POSTGRES_USER: ticket_app
-      POSTGRES_PASSWORD: ${TICKET_DB_PASSWORD:?Set TICKET_DB_PASSWORD}
+      <<: *ticket-db-env
+      PATRONI_NAME: ticket-db-1
+      PATRONI_RESTAPI_CONNECT_ADDRESS: ticket-db-1:8008
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: ticket-db-1:5432
     volumes:
-      - ticket-db-data:/var/lib/postgresql/data
-      - ../../ticket-service/src/main/resources/sql/schema.sql:/docker-entrypoint-initdb.d/010-schema.sql:ro
-      - ./db/0002-notification-outbox.sql:/docker-entrypoint-initdb.d/020-notification-outbox.sql:ro
+      - ticket-db-1-data:/var/lib/postgresql/data
+      - ../../ticket-service/src/main/resources/sql/schema.sql:/initdb/schema.sql:ro
+      - ./db/0002-notification-outbox.sql:/initdb/outbox.sql:ro
+
+  ticket-etcd-1:
+    <<: *ticket-etcd
+    environment:
+      <<: *ticket-etcd-env
+      ETCD_NAME: ticket-etcd-1
+      ETCD_ADVERTISE_CLIENT_URLS: http://ticket-etcd-1:2379
+      ETCD_INITIAL_ADVERTISE_PEER_URLS: http://ticket-etcd-1:2380
+    volumes:
+      - ticket-etcd-1-data:/etcd-data
+
+  ticket-db-2:
+    <<: *ticket-db
+    environment:
+      <<: *ticket-db-env
+      PATRONI_NAME: ticket-db-2
+      PATRONI_RESTAPI_CONNECT_ADDRESS: ticket-db-2:8008
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: ticket-db-2:5432
+    volumes:
+      - ticket-db-2-data:/var/lib/postgresql/data
+      - ../../ticket-service/src/main/resources/sql/schema.sql:/initdb/schema.sql:ro
+      - ./db/0002-notification-outbox.sql:/initdb/outbox.sql:ro
+
+  ticket-etcd-2:
+    <<: *ticket-etcd
+    environment:
+      <<: *ticket-etcd-env
+      ETCD_NAME: ticket-etcd-2
+      ETCD_ADVERTISE_CLIENT_URLS: http://ticket-etcd-2:2379
+      ETCD_INITIAL_ADVERTISE_PEER_URLS: http://ticket-etcd-2:2380
+    volumes:
+      - ticket-etcd-2-data:/etcd-data
+
+  ticket-db-3:
+    <<: *ticket-db
+    environment:
+      <<: *ticket-db-env
+      PATRONI_NAME: ticket-db-3
+      PATRONI_RESTAPI_CONNECT_ADDRESS: ticket-db-3:8008
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: ticket-db-3:5432
+    volumes:
+      - ticket-db-3-data:/var/lib/postgresql/data
+      - ../../ticket-service/src/main/resources/sql/schema.sql:/initdb/schema.sql:ro
+      - ./db/0002-notification-outbox.sql:/initdb/outbox.sql:ro
+
+  ticket-etcd-3:
+    <<: *ticket-etcd
+    environment:
+      <<: *ticket-etcd-env
+      ETCD_NAME: ticket-etcd-3
+      ETCD_ADVERTISE_CLIENT_URLS: http://ticket-etcd-3:2379
+      ETCD_INITIAL_ADVERTISE_PEER_URLS: http://ticket-etcd-3:2380
+    volumes:
+      - ticket-etcd-3-data:/etcd-data
+
+  ticket-db-proxy:
+    image: haproxy:3.0-alpine
+    restart: "${TICKSY_RESTART_POLICY:-unless-stopped}"
+    networks: [ticket-network]
+    volumes:
+      - ./ticket-db/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8404/health"]
+      interval: 5s
+      timeout: 3s
+      start_period: 120s
+      retries: 24
+
+  ticket-db-exporter-1:
+    <<: *ticket-exporter
+    environment:
+      <<: *ticket-exporter-env
+      DATA_SOURCE_URI: ticket-db-1:5432/ticket?sslmode=disable
+
+  ticket-db-exporter-2:
+    <<: *ticket-exporter
+    environment:
+      <<: *ticket-exporter-env
+      DATA_SOURCE_URI: ticket-db-2:5432/ticket?sslmode=disable
+
+  ticket-db-exporter-3:
+    <<: *ticket-exporter
+    environment:
+      <<: *ticket-exporter-env
+      DATA_SOURCE_URI: ticket-db-3:5432/ticket?sslmode=disable
 
   audit-db:
     <<: *db
@@ -378,7 +485,7 @@ services:
 
   kafka:
     image: confluentinc/cp-kafka:7.5.0
-    restart: unless-stopped
+    restart: "${TICKSY_RESTART_POLICY:-unless-stopped}"
     networks: [ticket-network]
     environment:
       CLUSTER_ID: ${KAFKA_CLUSTER_ID:?Set KAFKA_CLUSTER_ID}
@@ -411,7 +518,7 @@ services:
       context: ../..
       dockerfile: infra/production/web.Dockerfile
       target: ingress
-    restart: unless-stopped
+    restart: "${TICKSY_RESTART_POLICY:-unless-stopped}"
     networks: [ticket-network, edge-network]
     ports:
       - "${TICKSY_HTTPS_BIND:-0.0.0.0}:${TICKSY_HTTPS_PORT:-443}:443"
@@ -419,12 +526,11 @@ services:
       TICKSY_PUBLIC_HOST: ${TICKSY_PUBLIC_HOST:?Set TICKSY_PUBLIC_HOST}
       NGINX_ENVSUBST_FILTER: "^TICKSY_PUBLIC_HOST$"
     volumes:
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/public.crt:/run/ticksy/tls.crt:ro
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/public.key:/run/ticksy/tls.key:ro
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/public-ca.crt:/run/ticksy/public-ca.crt:ro
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/ca.crt:/run/ticksy/ca.crt:ro
+      - {type: bind, source: ../infra-ingress/certs/localhost.pem, target: /etc/nginx/certs/localhost.pem, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: ../infra-ingress/certs/localhost-key.pem, target: /etc/nginx/certs/localhost-key.pem, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: "${TICKSY_INGRESS_CA_FILE:?Set TICKSY_INGRESS_CA_FILE}", target: /etc/nginx/certs/ca.pem, read_only: true, bind: {create_host_path: false}}
     healthcheck:
-      test: ["CMD-SHELL", "curl --fail --silent --max-time 3 --cacert /run/ticksy/public-ca.crt --resolve \"$$TICKSY_PUBLIC_HOST:443:127.0.0.1\" \"https://$$TICKSY_PUBLIC_HOST/health\""]
+      test: ["CMD-SHELL", "curl --fail --silent --max-time 3 --cacert /etc/nginx/certs/ca.pem --resolve \"$$TICKSY_PUBLIC_HOST:443:127.0.0.1\" \"https://$$TICKSY_PUBLIC_HOST/health\""]
       interval: 10s
       timeout: 5s
       retries: 6
@@ -437,36 +543,39 @@ services:
       context: ../..
       dockerfile: infra/production/web.Dockerfile
       target: admin-client
-    restart: unless-stopped
+    restart: "${TICKSY_RESTART_POLICY:-unless-stopped}"
     networks: [ticket-network]
-    volumes:
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/admin-client-service.crt:/run/ticksy/tls.crt:ro
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/admin-client-service.key:/run/ticksy/tls.key:ro
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/ca.crt:/run/ticksy/ca.crt:ro
     healthcheck:
-      test: ["CMD-SHELL", "curl --fail --silent --max-time 3 --cacert /run/ticksy/ca.crt --resolve admin-client-service:8443:127.0.0.1 https://admin-client-service:8443/health"]
+      test: ["CMD-SHELL", "curl --fail --silent --max-time 3 http://127.0.0.1:8080/health"]
       interval: 10s
       timeout: 5s
       retries: 6
 
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.123.0
+    profiles: [tracing]
+    restart: "${TICKSY_RESTART_POLICY:-unless-stopped}"
+    networks: [ticket-network]
+    volumes:
+      - ./otel/collector.yml:/etc/otelcol-contrib/config.yaml:ro
+
   prometheus:
     image: prom/prometheus:v2.55.1
-    restart: unless-stopped
+    restart: "${TICKSY_RESTART_POLICY:-unless-stopped}"
     networks: [ticket-network]
     command:
       - --config.file=/etc/prometheus/prometheus.yml
-      - --web.config.file=/etc/prometheus/web.yml
       - --storage.tsdb.path=/prometheus
     volumes:
-      - ./prometheus/prometheus.yaml:/etc/prometheus/prometheus.yml:ro
-      - ./prometheus/web.yaml:/etc/prometheus/web.yml:ro
-      - ./prometheus/probe.yaml:/etc/prometheus/probe-http.yml:ro
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/prometheus.crt:/run/ticksy/tls.crt:ro
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/prometheus.key:/run/ticksy/tls.key:ro
-      - ${TICKSY_TLS_DIR:?Set TICKSY_TLS_DIR}/ca.crt:/run/ticksy/ca.crt:ro
+      - type: bind
+        source: ./prometheus/prometheus.yml
+        target: /etc/prometheus/prometheus.yml
+        read_only: true
+        bind:
+          create_host_path: false
       - prometheus-data:/prometheus
     healthcheck:
-      test: ["CMD", "promtool", "check", "ready", "--url=https://prometheus:9090", "--http.config.file=/etc/prometheus/probe-http.yml"]
+      test: ["CMD", "/bin/promtool", "check", "ready", "--url=http://127.0.0.1:9090"]
       interval: 15s
       timeout: 5s
       retries: 6
@@ -480,7 +589,12 @@ networks:
 volumes:
   auth-db-data: {}
   user-db-data: {}
-  ticket-db-data: {}
+  ticket-db-1-data: {}
+  ticket-etcd-1-data: {}
+  ticket-db-2-data: {}
+  ticket-etcd-2-data: {}
+  ticket-db-3-data: {}
+  ticket-etcd-3-data: {}
   audit-db-data: {}
   admin-db-data: {}
   support-db-data: {}

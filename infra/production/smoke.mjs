@@ -14,10 +14,10 @@ const env = Object.fromEntries(readFileSync(envPath, 'utf8').trim().split(/\r?\n
 }));
 assert.match(env.TICKSY_PROJECT_NAME ?? '', /^ticksy-smoke-[a-f0-9]{8}$/);
 assert.equal(env.TICKSY_HTTPS_BIND, '127.0.0.1');
-const compose = fileURLToPath(new URL('./compose.yaml', import.meta.url));
+const compose = fileURLToPath(new URL('./compose.yml', import.meta.url));
 const composeArgs = ['compose', '--project-name', env.TICKSY_PROJECT_NAME, '--env-file', envPath, '-f', compose];
 if (process.argv[3]) composeArgs.push('-f', process.argv[3]);
-const ca = readFileSync(env.TICKSY_TLS_DIR + '/ca.crt');
+const ca = readFileSync(env.TICKSY_INGRESS_CA_FILE);
 const nonce = randomBytes(5).toString('hex');
 const buyer = 'smoke' + nonce;
 const administrator = 'admin' + nonce;
@@ -34,6 +34,10 @@ function dc(...args) {
 }
 
 function sql(database, statement) {
+    if (database === 'ticket') {
+        return docker([...composeArgs, 'exec', '-T', 'ticket-db-1',
+            'sh', '-ec', 'PGPASSWORD="$TICKET_DB_PASSWORD" exec psql -XqAt -v ON_ERROR_STOP=1 -h ticket-db-proxy -p 5000 -U ticket_app -d ticket'], statement);
+    }
     return docker([...composeArgs, 'exec', '-T', database + '-db',
         'sh', '-ec', 'exec psql -XqAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'], statement);
 }
@@ -236,7 +240,7 @@ const download = async id => {
 await download(attachmentId);
 await download(legacyId);
 dc('up', '-d', '--no-deps', '--force-recreate', '--wait', '--wait-timeout', '240',
-    'ticket-db', 'ticket-service', 'support-service');
+    'ticket-db-1', 'ticket-service', 'support-service');
 await until('Reservation retained after database recreation', () =>
     json('/ticket/api/v1/reservation/select/id/' + reservation.reservationId, { token: userToken }));
 const file = await api('/ticket/uploads/' + ticketFile);

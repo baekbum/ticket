@@ -24,6 +24,9 @@ public class MerchantNotificationTargetResolver {
     @Value("${APP_MERCHANTS_NOTIFICATIONS_REQUIRE_HTTPS:${app.merchants.notifications.require-https:false}}")
     private boolean requireHttps;
 
+    @Value("${APP_MERCHANTS_NOTIFICATIONS_INTERNAL_TICKET_ID:${app.merchants.notifications.internal-ticket-id:0}}")
+    private long internalTicketMerchantId;
+
     /**
      * 결제 요청이 제공한 URL 대신 등록된 계약·대상 키에서 전체 수신 URL을 해석한다.
      */
@@ -39,13 +42,23 @@ public class MerchantNotificationTargetResolver {
                 .orElseThrow(() -> new IllegalArgumentException("사용 가능한 가맹점 통보 대상 설정이 필요합니다."));
 
         URI url = validateUrl(target.getNotificationUrl());
-        if (requireHttps && !"https".equals(url.getScheme())) {
+        if (requireHttps && !"https".equals(url.getScheme()) && !isInternalTicketTarget(merchantId, url)) {
             throw new IllegalArgumentException("운영 환경의 가맹점 통보 주소는 HTTPS여야 합니다.");
         }
         return MerchantNotificationTarget.builder()
                 .url(url)
                 .serviceToken(cipher.decrypt(target.getServiceTokenCiphertext()))
                 .build();
+    }
+
+    // 등록된 티켓 가맹점의 두 내부 통보 경로에만 HTTP를 허용한다.
+    private boolean isInternalTicketTarget(Long merchantId, URI url) {
+        if (internalTicketMerchantId <= 0 || !Long.valueOf(internalTicketMerchantId).equals(merchantId)
+                || !"ticket-service".equals(url.getHost()) || url.getPort() != 8080) {
+            return false;
+        }
+        return "/api/v1/payments/internal/gateway/notifications".equals(url.getRawPath())
+                || "/api/v1/payments/internal/gateway/card/notifications".equals(url.getRawPath());
     }
 
     /**

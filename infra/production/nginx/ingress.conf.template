@@ -3,47 +3,47 @@ resolver_timeout 3s;
 
 upstream auth-service {
     zone auth-service 64k;
-    server auth-service:8443 resolve max_fails=1 fail_timeout=5s;
+    server auth-service:8080 resolve max_fails=1 fail_timeout=5s;
 }
 
 upstream user-service {
     zone user-service 64k;
-    server user-service:8443 resolve max_fails=1 fail_timeout=5s;
+    server user-service:8080 resolve max_fails=1 fail_timeout=5s;
 }
 
 upstream ticket-service {
     zone ticket-service 64k;
-    server ticket-service:8443 resolve max_fails=1 fail_timeout=5s;
+    server ticket-service:8080 resolve max_fails=1 fail_timeout=5s;
 }
 
 upstream queue-service {
     zone queue-service 64k;
-    server queue-service:8443 resolve max_fails=1 fail_timeout=5s;
+    server queue-service:8080 resolve max_fails=1 fail_timeout=5s;
 }
 
 upstream support-service {
     zone support-service 64k;
-    server support-service:8443 resolve max_fails=1 fail_timeout=5s;
+    server support-service:8080 resolve max_fails=1 fail_timeout=5s;
 }
 
 upstream audit-service {
     zone audit-service 64k;
-    server audit-service:8443 resolve max_fails=1 fail_timeout=5s;
+    server audit-service:8080 resolve max_fails=1 fail_timeout=5s;
 }
 
 upstream payment-gateway-service {
     zone payment-gateway-service 64k;
-    server payment-gateway-service:8443 resolve max_fails=1 fail_timeout=5s;
+    server payment-gateway-service:8080 resolve max_fails=1 fail_timeout=5s;
 }
 
 upstream admin-service {
     zone admin-service 64k;
-    server admin-service:8443 resolve max_fails=1 fail_timeout=5s;
+    server admin-service:8080 resolve max_fails=1 fail_timeout=5s;
 }
 
 upstream admin-client-service {
     zone admin-client-service 64k;
-    server admin-client-service:8443 resolve max_fails=1 fail_timeout=5s;
+    server admin-client-service:8080 resolve max_fails=1 fail_timeout=5s;
 }
 
 log_format ticksy_upstream '$remote_addr [$time_local] "$request_method $uri" $status upstream=$upstream_addr upstream_status=$upstream_status';
@@ -52,8 +52,8 @@ server {
     listen 443 ssl default_server;
     http2 on;
     server_name ${TICKSY_PUBLIC_HOST};
-    ssl_certificate /run/ticksy/tls.crt;
-    ssl_certificate_key /run/ticksy/tls.key;
+    ssl_certificate /etc/nginx/certs/localhost.pem;
+    ssl_certificate_key /etc/nginx/certs/localhost-key.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
     absolute_redirect off;
 
@@ -70,10 +70,6 @@ server {
     proxy_set_header X-User-Id "";
     proxy_set_header X-User-Role "";
     proxy_set_header X-Explanation-Storage-Token "";
-    proxy_ssl_server_name on;
-    proxy_ssl_verify on;
-    proxy_ssl_verify_depth 3;
-    proxy_ssl_trusted_certificate /run/ticksy/ca.crt;
     proxy_connect_timeout 3s;
     proxy_next_upstream error timeout http_502 http_503 http_504;
     proxy_next_upstream_tries 3;
@@ -95,52 +91,43 @@ server {
     }
 
     location /auth/ {
-        proxy_ssl_name auth-service;
-        proxy_pass https://auth-service/;
+        proxy_pass http://auth-service/;
     }
 
     location /user/ {
-        proxy_ssl_name user-service;
-        proxy_pass https://user-service/;
+        proxy_pass http://user-service/;
     }
 
     location /ticket/ {
-        proxy_ssl_name ticket-service;
         client_max_body_size 30m;
         proxy_read_timeout 100s;
-        proxy_pass https://ticket-service/;
+        proxy_pass http://ticket-service/;
     }
 
     location /queue/ {
-        proxy_ssl_name queue-service;
-        proxy_pass https://queue-service/;
+        proxy_pass http://queue-service/;
     }
 
     location /support/ {
-        proxy_ssl_name support-service;
-        proxy_pass https://support-service/;
+        proxy_pass http://support-service/;
     }
 
     location /audit/ {
-        proxy_ssl_name audit-service;
         client_max_body_size 10m;
         proxy_read_timeout 120s;
-        proxy_pass https://audit-service/;
+        proxy_pass http://audit-service/;
     }
 
     location /payment-gateway/ {
-        proxy_ssl_name payment-gateway-service;
-        proxy_pass https://payment-gateway-service/;
+        proxy_pass http://payment-gateway-service/;
     }
 
     location /admin-api/ {
-        proxy_ssl_name admin-service;
-        proxy_pass https://admin-service/;
+        proxy_pass http://admin-service/;
     }
 
     location /admin/ {
-        proxy_ssl_name admin-client-service;
-        proxy_pass https://admin-client-service;
+        proxy_pass http://admin-client-service;
     }
 
     location / {

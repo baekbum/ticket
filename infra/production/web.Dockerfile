@@ -23,4 +23,4 @@ EXPOSE 443
 FROM nginx AS admin-client
 COPY infra/production/nginx/admin-client.conf /etc/nginx/conf.d/default.conf
 COPY --from=admin-build /src/dist/ /usr/share/nginx/html/admin/
-EXPOSE 8443
+EXPOSE 8080

@@ -3,121 +3,107 @@ global:
 
 scrape_configs:
   - job_name: auth-service
-    scheme: https
     metrics_path: /actuator/prometheus
-    tls_config:
-      ca_file: /run/ticksy/ca.crt
-      server_name: auth-service
     dns_sd_configs:
       - names: [auth-service]
         type: A
-        port: 8443
+        port: 8080
         refresh_interval: 10s
     relabel_configs:
       - target_label: application
         replacement: auth-service
 
   - job_name: user-service
-    scheme: https
     metrics_path: /actuator/prometheus
-    tls_config:
-      ca_file: /run/ticksy/ca.crt
-      server_name: user-service
     dns_sd_configs:
       - names: [user-service]
         type: A
-        port: 8443
+        port: 8080
         refresh_interval: 10s
     relabel_configs:
       - target_label: application
         replacement: user-service
 
   - job_name: ticket-service
-    scheme: https
     metrics_path: /actuator/prometheus
-    tls_config:
-      ca_file: /run/ticksy/ca.crt
-      server_name: ticket-service
     dns_sd_configs:
       - names: [ticket-service]
         type: A
-        port: 8443
+        port: 8080
         refresh_interval: 10s
     relabel_configs:
       - target_label: application
         replacement: ticket-service
 
   - job_name: queue-service
-    scheme: https
     metrics_path: /actuator/prometheus
-    tls_config:
-      ca_file: /run/ticksy/ca.crt
-      server_name: queue-service
     dns_sd_configs:
       - names: [queue-service]
         type: A
-        port: 8443
+        port: 8080
         refresh_interval: 10s
     relabel_configs:
       - target_label: application
         replacement: queue-service
 
   - job_name: audit-service
-    scheme: https
     metrics_path: /actuator/prometheus
-    tls_config:
-      ca_file: /run/ticksy/ca.crt
-      server_name: audit-service
     dns_sd_configs:
       - names: [audit-service]
         type: A
-        port: 8443
+        port: 8080
         refresh_interval: 10s
     relabel_configs:
       - target_label: application
         replacement: audit-service
 
   - job_name: admin-service
-    scheme: https
     metrics_path: /actuator/prometheus
-    tls_config:
-      ca_file: /run/ticksy/ca.crt
-      server_name: admin-service
     dns_sd_configs:
       - names: [admin-service]
         type: A
-        port: 8443
+        port: 8080
         refresh_interval: 10s
     relabel_configs:
       - target_label: application
         replacement: admin-service
 
   - job_name: support-service
-    scheme: https
     metrics_path: /actuator/prometheus
-    tls_config:
-      ca_file: /run/ticksy/ca.crt
-      server_name: support-service
     dns_sd_configs:
       - names: [support-service]
         type: A
-        port: 8443
+        port: 8080
         refresh_interval: 10s
     relabel_configs:
       - target_label: application
         replacement: support-service
 
   - job_name: payment-gateway-service
-    scheme: https
     metrics_path: /actuator/prometheus
-    tls_config:
-      ca_file: /run/ticksy/ca.crt
-      server_name: payment-gateway-service
     dns_sd_configs:
       - names: [payment-gateway-service]
         type: A
-        port: 8443
+        port: 8080
         refresh_interval: 10s
     relabel_configs:
       - target_label: application
         replacement: payment-gateway-service
+
+  - job_name: ticket-patroni
+    static_configs:
+      - targets: [ticket-db-1:8008, ticket-db-2:8008, ticket-db-3:8008]
+
+  - job_name: ticket-etcd
+    static_configs:
+      - targets: [ticket-etcd-1:2379, ticket-etcd-2:2379, ticket-etcd-3:2379]
+
+  - job_name: ticket-haproxy
+    static_configs:
+      - targets: [ticket-db-proxy:8404]
+
+  - job_name: ticket-postgresql
+    static_configs:
+      - targets: [ticket-db-exporter-1:9187, ticket-db-exporter-2:9187, ticket-db-exporter-3:9187]
+    relabel_configs:
+      - {source_labels: [__address__], regex: 'ticket-db-exporter-(\d+):9187', target_label: instance, replacement: 'ticket-db-$1'}
