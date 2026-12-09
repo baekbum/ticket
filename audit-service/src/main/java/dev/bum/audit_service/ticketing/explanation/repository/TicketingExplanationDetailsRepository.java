@@ -1,5 +1,6 @@
 package dev.bum.audit_service.ticketing.explanation.repository;
 
+import dev.bum.audit_service.ticketing.explanation.client.ExplanationStorageClient;
 import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationAttachmentEntity;
 import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationAttachmentJpaRepository;
 import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationAttachmentJpaRepository.AttachmentMetadata;
@@ -28,6 +29,7 @@ public class TicketingExplanationDetailsRepository {
     private final TicketingExplanationHistoryJpaRepository historyRepository;
     private final TicketingExplanationSubmissionJpaRepository submissionRepository;
     private final TicketingExplanationAttachmentJpaRepository attachmentRepository;
+    private final ExplanationStorageClient storage;
 
     public void record(TicketingExplanationEntity explanation, Action action, String actor, String note) {
 
@@ -41,15 +43,22 @@ public class TicketingExplanationDetailsRepository {
                 TicketingExplanationSubmissionEntity.submit(explanation, body)
         );
 
-        attachmentRepository.saveAll(attachments.stream()
-                .map(file -> TicketingExplanationAttachmentEntity.attach(submission, file))
-                .toList());
+        for (AttachmentFile file : attachments) {
+            TicketingExplanationAttachmentEntity attachment = TicketingExplanationAttachmentEntity.attach(submission, file);
+            if (storage.enabled()) {
+                storage.store(attachment.storageKey(), file.content());
+                attachment.markStoredExternally();
+            }
+            attachmentRepository.save(attachment);
+        }
     }
 
     public Optional<AttachmentFile> attachment(long caseId, long attachmentId) {
 
         return attachmentRepository.findContentByCaseIdAndAttachmentId(caseId, attachmentId)
-                .map(file -> new AttachmentFile(file.getOriginalName(), file.getContentType(), file.getContent()));
+                .map(file -> new AttachmentFile(file.getOriginalName(), file.getContentType(),
+                        file.getContent() != null ? file.getContent()
+                                : storage.read(file.getStorageKey().substring("support:".length()))));
     }
 
     public List<History> history(long caseId) {

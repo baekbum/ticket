@@ -1,0 +1,3 @@
+tls_config:
+  ca_file: /run/ticksy/ca.crt
+  server_name: prometheus

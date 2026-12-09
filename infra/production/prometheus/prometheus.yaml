@@ -1,0 +1,123 @@
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: auth-service
+    scheme: https
+    metrics_path: /actuator/prometheus
+    tls_config:
+      ca_file: /run/ticksy/ca.crt
+      server_name: auth-service
+    dns_sd_configs:
+      - names: [auth-service]
+        type: A
+        port: 8443
+        refresh_interval: 10s
+    relabel_configs:
+      - target_label: application
+        replacement: auth-service
+
+  - job_name: user-service
+    scheme: https
+    metrics_path: /actuator/prometheus
+    tls_config:
+      ca_file: /run/ticksy/ca.crt
+      server_name: user-service
+    dns_sd_configs:
+      - names: [user-service]
+        type: A
+        port: 8443
+        refresh_interval: 10s
+    relabel_configs:
+      - target_label: application
+        replacement: user-service
+
+  - job_name: ticket-service
+    scheme: https
+    metrics_path: /actuator/prometheus
+    tls_config:
+      ca_file: /run/ticksy/ca.crt
+      server_name: ticket-service
+    dns_sd_configs:
+      - names: [ticket-service]
+        type: A
+        port: 8443
+        refresh_interval: 10s
+    relabel_configs:
+      - target_label: application
+        replacement: ticket-service
+
+  - job_name: queue-service
+    scheme: https
+    metrics_path: /actuator/prometheus
+    tls_config:
+      ca_file: /run/ticksy/ca.crt
+      server_name: queue-service
+    dns_sd_configs:
+      - names: [queue-service]
+        type: A
+        port: 8443
+        refresh_interval: 10s
+    relabel_configs:
+      - target_label: application
+        replacement: queue-service
+
+  - job_name: audit-service
+    scheme: https
+    metrics_path: /actuator/prometheus
+    tls_config:
+      ca_file: /run/ticksy/ca.crt
+      server_name: audit-service
+    dns_sd_configs:
+      - names: [audit-service]
+        type: A
+        port: 8443
+        refresh_interval: 10s
+    relabel_configs:
+      - target_label: application
+        replacement: audit-service
+
+  - job_name: admin-service
+    scheme: https
+    metrics_path: /actuator/prometheus
+    tls_config:
+      ca_file: /run/ticksy/ca.crt
+      server_name: admin-service
+    dns_sd_configs:
+      - names: [admin-service]
+        type: A
+        port: 8443
+        refresh_interval: 10s
+    relabel_configs:
+      - target_label: application
+        replacement: admin-service
+
+  - job_name: support-service
+    scheme: https
+    metrics_path: /actuator/prometheus
+    tls_config:
+      ca_file: /run/ticksy/ca.crt
+      server_name: support-service
+    dns_sd_configs:
+      - names: [support-service]
+        type: A
+        port: 8443
+        refresh_interval: 10s
+    relabel_configs:
+      - target_label: application
+        replacement: support-service
+
+  - job_name: payment-gateway-service
+    scheme: https
+    metrics_path: /actuator/prometheus
+    tls_config:
+      ca_file: /run/ticksy/ca.crt
+      server_name: payment-gateway-service
+    dns_sd_configs:
+      - names: [payment-gateway-service]
+        type: A
+        port: 8443
+        refresh_interval: 10s
+    relabel_configs:
+      - target_label: application
+        replacement: payment-gateway-service

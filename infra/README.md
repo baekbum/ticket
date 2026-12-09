@@ -1,5 +1,7 @@
 # Infra
 
+Ticksy 운영 배포의 단일 진입점은 [운영 Docker Compose](production/README.md)입니다.
+
 서비스별 인프라와 모니터링 실행 파일을 관리합니다.
 
 ## 디렉터리 구조

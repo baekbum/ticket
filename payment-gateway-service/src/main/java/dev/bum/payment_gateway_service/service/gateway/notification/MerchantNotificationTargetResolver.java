@@ -6,6 +6,7 @@ import dev.bum.payment_gateway_service.jpa.merchant.MerchantNotificationEndpoint
 import dev.bum.payment_gateway_service.jpa.merchant.MerchantNotificationEndpointJpaRepository;
 import dev.bum.payment_gateway_service.dto.gateway.MerchantNotificationTarget;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,6 +20,9 @@ public class MerchantNotificationTargetResolver {
     private final MerchantNotificationEndpointJpaRepository endpoints;
     // 전송 직전에만 발신 인증값을 복호화한다.
     private final MerchantNotificationTokenCipher cipher;
+
+    @Value("${APP_MERCHANTS_NOTIFICATIONS_REQUIRE_HTTPS:${app.merchants.notifications.require-https:false}}")
+    private boolean requireHttps;
 
     /**
      * 결제 요청이 제공한 URL 대신 등록된 계약·대상 키에서 전체 수신 URL을 해석한다.
@@ -34,8 +38,12 @@ public class MerchantNotificationTargetResolver {
                 .filter(MerchantNotificationEndpoint::isActive)
                 .orElseThrow(() -> new IllegalArgumentException("사용 가능한 가맹점 통보 대상 설정이 필요합니다."));
 
+        URI url = validateUrl(target.getNotificationUrl());
+        if (requireHttps && !"https".equals(url.getScheme())) {
+            throw new IllegalArgumentException("운영 환경의 가맹점 통보 주소는 HTTPS여야 합니다.");
+        }
         return MerchantNotificationTarget.builder()
-                .url(validateUrl(target.getNotificationUrl()))
+                .url(url)
                 .serviceToken(cipher.decrypt(target.getServiceTokenCiphertext()))
                 .build();
     }
