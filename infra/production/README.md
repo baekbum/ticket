@@ -15,22 +15,22 @@ Ingress만 `edge-network`와 `ticket-network`에 함께 연결됩니다. 외부�
 
 ## 신규 설치
 
-1. `production.env.example`을 복사해 Git에서 제외된 `production.env`에 비밀값을 입력합니다. 서로 다른 값은 `openssl rand -hex 32`로 생성합니다. 기존 암호화 데이터의 환불 계좌·PG 통보 토큰 복호화 키와 기존 Kafka 볼륨의 `KAFKA_CLUSTER_ID`는 계속 사용합니다. PG 가맹점과 키는 [가맹점 발급 절차](../../docs/payment-gateway-merchant-authentication.md)를 따릅니다.
+1. `production.env.example`을 복사해 Git에서 제외된 `.env`에 비밀값을 입력합니다. 서로 다른 값은 `openssl rand -hex 32`로 생성합니다. 기존 암호화 데이터의 환불 계좌·PG 통보 토큰 복호화 키와 기존 Kafka 볼륨의 `KAFKA_CLUSTER_ID`는 계속 사용합니다. PG 가맹점과 키는 [가맹점 발급 절차](../../docs/payment-gateway-merchant-authentication.md)를 따릅니다.
 2. `infra/infra-ingress/certs/localhost.pem`과 `localhost-key.pem`을 기존 위치에 둡니다. `TICKSY_INGRESS_CA_FILE`에는 이 인증서를 발급한 CA의 **공개 PEM** 절대 경로를 입력합니다. 해당 PEM의 DNS SAN은 `localhost`이며 IP SAN은 `127.0.0.1`, `::1`입니다. 기본 검증 주소는 `https://localhost`입니다. 다른 도메인으로 공개하기 위해서는 해당 도메인과 일치하는 서버 인증서를 별도로 준비해야 합니다. 클라이언트에서 발급 CA를 신뢰하고, 현재 인증서와 키는 Ingress에 읽기 전용으로 제공하세요.
 3. 새 환경에서는 `TICKET_DB_INITIALIZE_SCHEMA=true`를 사용합니다. 기존 데이터가 있으면 아래 이관 절차를 먼저 진행합니다. 443만 공개하고 `https://localhost/admin/`에서 관리자 화면을 엽니다.
 
-다음 명령은 저장소 루트에서 실행합니다.
+다음 명령은 `infra/production`에서 실행합니다.
 
 ```sh
-dc() { docker compose --env-file infra/production/production.env -f infra/production/compose.yml "$@"; }
-dc config --quiet
-dc up --build -d --wait --wait-timeout 900
-dc ps
-dc logs --tail 50 ingress ticket-service ticket-db-proxy
-dc down
+docker compose config --quiet
+docker compose up -d
+docker compose up -d --build
+docker compose ps
+docker compose logs --tail 50 ingress ticket-service ticket-db-proxy
+docker compose down
 ```
 
-`down`은 명명 볼륨을 보존합니다. 인증서가 갱신되면 호스트 경로의 파일을 교체하고 `dc up -d --no-deps --force-recreate ingress`로 읽기 전용 마운트를 다시 엽니다. 기존 CA로 새 인증서를 검증할 수 없는 경우 CA 파일과 클라이언트 신뢰도 함께 갱신합니다. 개인 키와 런타임 환경 파일은 별도 저장소에서 관리합니다.
+`down`은 명명 볼륨을 보존합니다. 인증서가 갱신되면 호스트 경로의 파일을 교체하고 `docker compose up -d --no-deps --force-recreate ingress`로 읽기 전용 마운트를 다시 엽니다. 기존 CA로 새 인증서를 검증할 수 없는 경우 CA 파일과 클라이언트 신뢰도 함께 갱신합니다. 개인 키와 런타임 환경 파일은 별도 저장소에서 관리합니다.
 
 Quay에 접근하기 어려운 경우 같은 etcd 릴리스를 제공하는 공식 레지스트리 `gcr.io/etcd-development/etcd:v3.5.21`를 `TICKSY_ETCD_IMAGE`에 지정할 수 있습니다.
 
@@ -74,28 +74,28 @@ docker exec -i "$OLD_TICKET_DB_CONTAINER" pg_restore --list < ticket-before-ha.d
 3. 새 Ticket DB 볼륨에 처음 부팅할 때만 `TICKET_DB_INITIALIZE_SCHEMA=false`를 설정합니다. 기존 데이터베이스가 쓰일 수 있는 애플리케이션은 중지한 상태로 아래 DB 인프라만 기동합니다.
 
 ```sh
-dc up --build -d --wait --wait-timeout 300 ticket-etcd-1 ticket-etcd-2 ticket-etcd-3 \
+docker compose up --build -d --wait --wait-timeout 300 ticket-etcd-1 ticket-etcd-2 ticket-etcd-3 \
   ticket-db-1 ticket-db-2 ticket-db-3 ticket-db-proxy
-dc exec -T ticket-db-1 patronictl -c /etc/ticksy/patroni.yml list
+docker compose exec -T ticket-db-1 patronictl -c /etc/ticksy/patroni.yml list
 ```
 
 4. Primary와 동기 Replica가 준비된 것을 확인합니다. 목적지 `ticket` DB에 사용자 오브젝트가 없음을 확인하고, **빈 DB에 한 번만** 복원합니다. `ticket-db-1`은 클라이언트 도구를 실행하는 컨테이너이며 현재 쓰기 대상은 HAProxy가 결정합니다.
 
 ```sh
-dc exec -T ticket-db-1 sh -ec \
+docker compose exec -T ticket-db-1 sh -ec \
   'PGPASSWORD="$TICKET_DB_PASSWORD" exec psql -h ticket-db-proxy -p 5000 -U ticket_app -d ticket -c "\\dt"'
-dc exec -T ticket-db-1 sh -ec \
+docker compose exec -T ticket-db-1 sh -ec \
   'PGPASSWORD="$TICKET_DB_PASSWORD" exec pg_restore --exit-on-error --single-transaction --no-owner --no-privileges -h ticket-db-proxy -p 5000 -U ticket_app -d ticket' \
   < ticket-before-ha.dump
 ```
 
-5. 소스와 목적지의 행 수, 시퀀스, 예약·결제 관계, 미발행 Outbox와 최근 거래를 비교합니다. 운영 파일 경로를 실제 요청으로 확인하고 Replica에서 WAL 적용을 확인합니다. 필요한 스키마 업그레이드는 검토된 파일로 적용하고 `dc up -d --wait`로 앱을 시작합니다. 새 DB로 쓰기를 받기 전까지는 앱을 중지하고 이전 Compose와 이전 볼륨으로 복귀할 수 있습니다. 전환 이후 롤백은 새 DB의 쓰기를 중단하고 최신 변경을 다시 이관하는 별도 계획이 필요합니다.
+5. 소스와 목적지의 행 수, 시퀀스, 예약·결제 관계, 미발행 Outbox와 최근 거래를 비교합니다. 운영 파일 경로를 실제 요청으로 확인하고 Replica에서 WAL 적용을 확인합니다. 필요한 스키마 업그레이드는 검토된 파일로 적용하고 `docker compose up -d --wait`로 앱을 시작합니다. 새 DB로 쓰기를 받기 전까지는 앱을 중지하고 이전 Compose와 이전 볼륨으로 복귀할 수 있습니다. 전환 이후 롤백은 새 DB의 쓰기를 중단하고 최신 변경을 다시 이관하는 별도 계획이 필요합니다.
 
 기존 DB 업그레이드에는 이력과 체크섬을 기록하는 스크립트를 사용합니다. Ticket 대상의 스키마 변경은 쓰기 포트에서 한 번 실행되고 WAL로 복제됩니다.
 
 ```sh
-bash infra/production/apply-db-upgrade.sh infra/production/production.env ticket 0002 infra/production/db/0002-notification-outbox.sql
-bash infra/production/apply-db-upgrade.sh infra/production/production.env audit 0001 infra/production/db/0001-audit-attachment-storage.sql
+bash infra/production/apply-db-upgrade.sh infra/production/.env ticket 0002 infra/production/db/0002-notification-outbox.sql
+bash infra/production/apply-db-upgrade.sh infra/production/.env audit 0001 infra/production/db/0001-audit-attachment-storage.sql
 ```
 
 기존 공유 DB에서 분리할 때는 각 서비스의 `src/main/resources/sql/schema.sql`을 대상 목록으로 사용합니다. 사용자와 인증 데이터, 티켓과 PG 데이터, 지원·감사·관리 데이터 순으로 대조합니다. 각 DB 안에서는 외래 키 부모부터 이관하고 시퀀스, 주요 ID, 상태별 합계를 비교합니다. `notification_outbox`는 `producer` 기준으로 분리합니다. 감사 DB의 기존 BYTEA 소명 첨부는 그대로 조회되며 새 첨부는 지원 서비스의 볼륨에 있습니다.

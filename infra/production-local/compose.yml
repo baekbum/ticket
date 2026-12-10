@@ -1,0 +1,202 @@
+name: ${TICKSY_LOCAL_PROJECT_NAME:-ticksy-production-local}
+
+x-local-app: &local-app
+  restart: "no"
+  mem_limit: ${TICKSY_APP_MEMORY_LIMIT:-384m}
+
+x-local-jvm: &local-jvm
+  JAVA_TOOL_OPTIONS: -XX:ActiveProcessorCount=2
+  APP_ADMIN_DLQ_URL: "https://${TICKSY_PUBLIC_HOST:?Set TICKSY_PUBLIC_HOST}:${TICKSY_HTTPS_PORT:-18444}/admin/?menu=kafkaDlq"
+
+x-local-db-app: &local-db-app
+  <<: *local-jvm
+  SPRING_DATASOURCE_HIKARI_MINIMUMIDLE: "0"
+  SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE: "${TICKSY_DB_POOL_SIZE:-4}"
+
+services:
+  auth-service:
+    <<: *local-app
+    extends: {file: ./services.yml, service: auth-service}
+    image: ${TICKSY_LOCAL_IMAGE_NAMESPACE:-ticksy-production-local}/auth-service:${TICKSY_IMAGE_TAG:-local}
+    environment:
+      <<: *local-db-app
+      SPRING_DATASOURCE_URL: jdbc:postgresql://shared-db:5432/ticksy?currentSchema=ticksy_auth
+    depends_on: !override
+      shared-db: {condition: service_healthy}
+      refresh-redis: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+
+  user-service:
+    <<: *local-app
+    extends: {file: ./services.yml, service: user-service}
+    image: ${TICKSY_LOCAL_IMAGE_NAMESPACE:-ticksy-production-local}/user-service:${TICKSY_IMAGE_TAG:-local}
+    environment:
+      <<: *local-db-app
+      SPRING_DATASOURCE_URL: jdbc:postgresql://shared-db:5432/ticksy?currentSchema=ticksy_user
+    depends_on: !override
+      shared-db: {condition: service_healthy}
+      refresh-redis: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+
+  ticket-service:
+    <<: *local-app
+    extends: {file: ./services.yml, service: ticket-service}
+    image: ${TICKSY_LOCAL_IMAGE_NAMESPACE:-ticksy-production-local}/ticket-service:${TICKSY_IMAGE_TAG:-local}
+    mem_limit: ${TICKSY_TICKET_MEMORY_LIMIT:-640m}
+    deploy:
+      replicas: 1
+    environment:
+      <<: *local-db-app
+      JAVA_TOOL_OPTIONS: "-XX:ActiveProcessorCount=2 -Xmx${TICKSY_TICKET_MAX_HEAP:-256m}"
+      SPRING_DATASOURCE_URL: jdbc:postgresql://shared-db:5432/ticksy?currentSchema=ticksy_ticket
+      APP_TICKET_DATASOURCE_REPLICA_URL: !reset null
+      APP_TICKET_DATASOURCE_REPLICA_POOL_SIZE: !reset null
+    depends_on: !override
+      shared-db: {condition: service_healthy}
+      refresh-redis: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+      seat-redis: {condition: service_healthy}
+
+  queue-service:
+    <<: *local-app
+    extends: {file: ./services.yml, service: queue-service}
+    image: ${TICKSY_LOCAL_IMAGE_NAMESPACE:-ticksy-production-local}/queue-service:${TICKSY_IMAGE_TAG:-local}
+    deploy:
+      replicas: 1
+    environment:
+      <<: *local-jvm
+
+  audit-service:
+    <<: *local-app
+    extends: {file: ./services.yml, service: audit-service}
+    image: ${TICKSY_LOCAL_IMAGE_NAMESPACE:-ticksy-production-local}/audit-service:${TICKSY_IMAGE_TAG:-local}
+    environment:
+      <<: *local-db-app
+      SPRING_DATASOURCE_URL: jdbc:postgresql://shared-db:5432/ticksy?currentSchema=ticksy_audit
+    depends_on: !override
+      shared-db: {condition: service_healthy}
+      refresh-redis: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+      support-service: {condition: service_healthy}
+
+  admin-service:
+    <<: *local-app
+    extends: {file: ./services.yml, service: admin-service}
+    image: ${TICKSY_LOCAL_IMAGE_NAMESPACE:-ticksy-production-local}/admin-service:${TICKSY_IMAGE_TAG:-local}
+    environment:
+      <<: *local-db-app
+      SPRING_DATASOURCE_URL: jdbc:postgresql://shared-db:5432/ticksy?currentSchema=ticksy_admin
+    depends_on: !override
+      shared-db: {condition: service_healthy}
+      refresh-redis: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+
+  support-service:
+    <<: *local-app
+    extends: {file: ./services.yml, service: support-service}
+    image: ${TICKSY_LOCAL_IMAGE_NAMESPACE:-ticksy-production-local}/support-service:${TICKSY_IMAGE_TAG:-local}
+    environment:
+      <<: *local-db-app
+      SPRING_DATASOURCE_URL: jdbc:postgresql://shared-db:5432/ticksy?currentSchema=ticksy_support
+    depends_on: !override
+      shared-db: {condition: service_healthy}
+      refresh-redis: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+
+  payment-gateway-service:
+    <<: *local-app
+    extends: {file: ./services.yml, service: payment-gateway-service}
+    image: ${TICKSY_LOCAL_IMAGE_NAMESPACE:-ticksy-production-local}/payment-gateway-service:${TICKSY_IMAGE_TAG:-local}
+    environment:
+      <<: *local-db-app
+      SPRING_DATASOURCE_URL: jdbc:postgresql://shared-db:5432/ticksy?currentSchema=ticksy_payment_gateway
+    depends_on: !override
+      shared-db: {condition: service_healthy}
+      refresh-redis: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+
+  shared-db:
+    image: postgres:16-alpine
+    restart: "no"
+    networks: [ticket-network]
+    environment:
+      POSTGRES_DB: ticksy
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${LOCAL_DB_SUPERUSER_PASSWORD:?Set LOCAL_DB_SUPERUSER_PASSWORD}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD}
+      USER_DB_PASSWORD: ${USER_DB_PASSWORD:?Set USER_DB_PASSWORD}
+      TICKET_DB_PASSWORD: ${TICKET_DB_PASSWORD:?Set TICKET_DB_PASSWORD}
+      AUDIT_DB_PASSWORD: ${AUDIT_DB_PASSWORD:?Set AUDIT_DB_PASSWORD}
+      ADMIN_DB_PASSWORD: ${ADMIN_DB_PASSWORD:?Set ADMIN_DB_PASSWORD}
+      SUPPORT_DB_PASSWORD: ${SUPPORT_DB_PASSWORD:?Set SUPPORT_DB_PASSWORD}
+      PAYMENT_GATEWAY_DB_PASSWORD: ${PAYMENT_GATEWAY_DB_PASSWORD:?Set PAYMENT_GATEWAY_DB_PASSWORD}
+    volumes:
+      - shared-db-data:/var/lib/postgresql/data
+      - ./db/10-bootstrap.sh:/docker-entrypoint-initdb.d/10-bootstrap.sh:ro
+      - ./db/init-service.psql:/opt/ticksy/init-service.psql:ro
+      - ./db/0002-notification-outbox.sql:/opt/ticksy/notification-outbox.sql:ro
+      - ../../auth-service/src/main/resources/sql/schema.sql:/opt/ticksy/auth.sql:ro
+      - ../../user-service/src/main/resources/sql/schema.sql:/opt/ticksy/user.sql:ro
+      - ../../ticket-service/src/main/resources/sql/schema.sql:/opt/ticksy/ticket.sql:ro
+      - ../../audit-service/src/main/resources/sql/schema.sql:/opt/ticksy/audit.sql:ro
+      - ../../admin-service/src/main/resources/sql/schema.sql:/opt/ticksy/admin.sql:ro
+      - ../../support-service/src/main/resources/sql/schema.sql:/opt/ticksy/support.sql:ro
+      - ../../payment-gateway-service/src/main/resources/sql/schema.sql:/opt/ticksy/payment_gateway.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "PGPASSWORD=\"$$POSTGRES_PASSWORD\" psql -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" -XqAtc \"SELECT to_regnamespace('ticksy_payment_gateway') IS NOT NULL\" | grep -qx t"]
+      interval: 5s
+      timeout: 5s
+      start_period: 240s
+      retries: 18
+
+  refresh-redis:
+    extends: {file: ./services.yml, service: refresh-redis}
+    restart: "no"
+
+  seat-redis:
+    extends: {file: ./services.yml, service: seat-redis}
+    restart: "no"
+
+  queue-redis:
+    extends: {file: ./services.yml, service: queue-redis}
+    restart: "no"
+
+  kafka:
+    extends: {file: ./services.yml, service: kafka}
+    restart: "no"
+    environment:
+      KAFKA_HEAP_OPTS: -Xms128m -Xmx384m
+
+  ingress:
+    extends: {file: ./services.yml, service: ingress}
+    restart: "no"
+    image: ${TICKSY_LOCAL_IMAGE_NAMESPACE:-ticksy-production-local}/ingress:${TICKSY_IMAGE_TAG:-local}
+    ports: !override
+      - "127.0.0.1:${TICKSY_HTTPS_PORT:-18444}:443"
+
+  admin-client-service:
+    extends: {file: ./services.yml, service: admin-client-service}
+    restart: "no"
+    image: ${TICKSY_LOCAL_IMAGE_NAMESPACE:-ticksy-production-local}/admin-client-service:${TICKSY_IMAGE_TAG:-local}
+
+  otel-collector:
+    extends: {file: ./services.yml, service: otel-collector}
+    restart: "no"
+
+  prometheus:
+    extends: {file: ./services.yml, service: prometheus}
+    restart: "no"
+
+networks:
+  ticket-network: {}
+  edge-network: {}
+
+volumes:
+  shared-db-data: {}
+  refresh-redis-data: {}
+  seat-redis-data: {}
+  queue-redis-data: {}
+  kafka-data: {}
+  ticket-uploads-data: {}
+  support-uploads-data: {}
+  prometheus-data: {}

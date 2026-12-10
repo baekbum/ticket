@@ -1,0 +1,351 @@
+# 운영과 로컬 운영 테스트 Compose에서 재사용하는 서비스 설정입니다.
+x-app: &app
+  restart: "${TICKSY_RESTART_POLICY:-unless-stopped}"
+  mem_limit: ${TICKSY_APP_MEMORY_LIMIT:-768m}
+  networks: [ticket-network]
+  stop_grace_period: 45s
+  healthcheck:
+    test: ["CMD-SHELL", "curl --fail --silent --show-error --max-time 6 http://127.0.0.1:8080/actuator/health"]
+    interval: 10s
+    timeout: 8s
+    start_period: 360s
+    retries: 18
+
+x-app-env: &app-env
+  SPRING_PROFILES_ACTIVE: prod
+  SERVER_PORT: "8080"
+  SERVER_SSL_ENABLED: "false"
+  SERVER_FORWARD_HEADERS_STRATEGY: native
+  SERVER_SHUTDOWN: graceful
+  SPRING_LIFECYCLE_TIMEOUTPERSHUTDOWNPHASE: 30s
+  TOKEN_SECRET: ${TOKEN_SECRET:?Set TOKEN_SECRET}
+  TOKEN_STATE_REDIS_HOST: refresh-redis
+  TOKEN_STATE_REDIS_PORT: "6379"
+  TOKEN_STATE_REDIS_PASSWORD: ${REFRESH_REDIS_PASSWORD:?Set REFRESH_REDIS_PASSWORD}
+  KAFKA_SERVER: kafka:29092
+  MANAGEMENT_TRACING_ENABLED: "${MANAGEMENT_TRACING_ENABLED:-false}"
+  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: "${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-http://otel-collector:4318/v1/traces}"
+  APP_KAFKA_DLT_SLACK_ENABLED: "${APP_KAFKA_DLT_SLACK_ENABLED:-false}"
+  SLACK_WEBHOOK_URL: "${SLACK_WEBHOOK_URL:-}"
+  APP_ADMIN_DLQ_URL: "https://${TICKSY_PUBLIC_HOST:?Set TICKSY_PUBLIC_HOST}/admin/?menu=kafkaDlq"
+
+x-db-env: &db-env
+  SPRING_SQL_INIT_MODE: never
+  SPRING_JPA_HIBERNATE_DDL_AUTO: validate
+  SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE: "${TICKSY_DB_POOL_SIZE:-10}"
+
+x-redis: &redis
+  image: redis:7.4-alpine
+  restart: "${TICKSY_RESTART_POLICY:-unless-stopped}"
+  networks: [ticket-network]
+  command: ["sh", "-ec", "exec redis-server --appendonly yes --appendfsync everysec --maxmemory-policy noeviction --requirepass \"$$REDIS_PASSWORD\""]
+  healthcheck:
+    test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -qx PONG"]
+    interval: 5s
+    timeout: 3s
+    retries: 20
+
+services:
+  auth-service:
+    <<: *app
+    image: ${TICKSY_PROJECT_NAME:-ticksy-production}/auth-service:${TICKSY_IMAGE_TAG:-local}
+    build:
+      context: ../..
+      dockerfile: infra/production-local/Dockerfile
+      args:
+        SERVICE: auth-service
+    environment:
+      <<: [*app-env, *db-env]
+      SPRING_DATASOURCE_URL: jdbc:postgresql://auth-db:5432/auth
+      SPRING_DATASOURCE_USERNAME: auth_app
+      SPRING_DATASOURCE_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD}
+      SPRING_DATA_REDIS_HOST: refresh-redis
+      SPRING_DATA_REDIS_PORT: "6379"
+      SPRING_DATA_REDIS_PASSWORD: ${REFRESH_REDIS_PASSWORD:?Set REFRESH_REDIS_PASSWORD}
+    depends_on:
+      auth-db: {condition: service_healthy}
+      refresh-redis: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+
+  user-service:
+    <<: *app
+    image: ${TICKSY_PROJECT_NAME:-ticksy-production}/user-service:${TICKSY_IMAGE_TAG:-local}
+    build:
+      context: ../..
+      dockerfile: infra/production-local/Dockerfile
+      args:
+        SERVICE: user-service
+    environment:
+      <<: [*app-env, *db-env]
+      SPRING_DATASOURCE_URL: jdbc:postgresql://user-db:5432/user
+      SPRING_DATASOURCE_USERNAME: user_app
+      SPRING_DATASOURCE_PASSWORD: ${USER_DB_PASSWORD:?Set USER_DB_PASSWORD}
+    depends_on:
+      user-db: {condition: service_healthy}
+      refresh-redis: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+
+  ticket-service:
+    <<: *app
+    image: ${TICKSY_PROJECT_NAME:-ticksy-production}/ticket-service:${TICKSY_IMAGE_TAG:-local}
+    build:
+      context: ../..
+      dockerfile: infra/production-local/Dockerfile
+      args:
+        SERVICE: ticket-service
+    deploy:
+      replicas: 2
+    environment:
+      <<: [*app-env, *db-env]
+      SPRING_DATASOURCE_URL: jdbc:postgresql://ticket-db-proxy:5000/ticket?connectTimeout=3&socketTimeout=20&tcpKeepAlive=true
+      APP_TICKET_DATASOURCE_REPLICA_URL: jdbc:postgresql://ticket-db-proxy:5001/ticket?connectTimeout=3&socketTimeout=20&tcpKeepAlive=true
+      APP_TICKET_DATASOURCE_REPLICA_POOL_SIZE: "${TICKSY_TICKET_READ_POOL_SIZE:-6}"
+      SPRING_DATASOURCE_USERNAME: ticket_app
+      SPRING_DATASOURCE_PASSWORD: ${TICKET_DB_PASSWORD:?Set TICKET_DB_PASSWORD}
+      SPRING_DATA_REDIS_HOST: seat-redis
+      SPRING_DATA_REDIS_PORT: "6379"
+      SPRING_DATA_REDIS_PASSWORD: ${SEAT_REDIS_PASSWORD:?Set SEAT_REDIS_PASSWORD}
+      APP_INTERNAL_SERVICE_TOKEN: ${APP_INTERNAL_SERVICE_TOKEN:?Set APP_INTERNAL_SERVICE_TOKEN}
+      APP_QUEUE_BASE_URL: http://queue-service:8080
+      APP_PAYMENT_GATEWAY_BASE_URL: http://payment-gateway-service:8080
+      APP_PG_MERCHANT_ID: "${APP_PG_MERCHANT_ID:-1}"
+      APP_PG_CREDENTIAL_KEY: "${APP_PG_CREDENTIAL_KEY:-}"
+      APP_REFUND_ACCOUNT_ENCRYPTION_KEY: ${APP_REFUND_ACCOUNT_ENCRYPTION_KEY:?Set APP_REFUND_ACCOUNT_ENCRYPTION_KEY}
+      APP_UPLOAD_ROOT: /app/uploads
+      APP_TICKET_SCHEDULER_COORDINATION_ENABLED: "true"
+    volumes:
+      - ticket-uploads-data:/app/uploads
+    depends_on:
+      ticket-db-proxy: {condition: service_healthy}
+      refresh-redis: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+      seat-redis: {condition: service_healthy}
+
+  queue-service:
+    <<: *app
+    image: ${TICKSY_PROJECT_NAME:-ticksy-production}/queue-service:${TICKSY_IMAGE_TAG:-local}
+    build:
+      context: ../..
+      dockerfile: infra/production-local/Dockerfile
+      args:
+        SERVICE: queue-service
+    deploy:
+      replicas: 3
+    environment:
+      <<: *app-env
+      SPRING_DATA_REDIS_HOST: queue-redis
+      SPRING_DATA_REDIS_PORT: "6379"
+      SPRING_DATA_REDIS_PASSWORD: ${QUEUE_REDIS_PASSWORD:?Set QUEUE_REDIS_PASSWORD}
+      APP_QUEUE_ADMISSION_SIZE: "${APP_QUEUE_ADMISSION_SIZE:-1000}"
+    depends_on:
+      refresh-redis: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+      queue-redis: {condition: service_healthy}
+
+  audit-service:
+    <<: *app
+    image: ${TICKSY_PROJECT_NAME:-ticksy-production}/audit-service:${TICKSY_IMAGE_TAG:-local}
+    build:
+      context: ../..
+      dockerfile: infra/production-local/Dockerfile
+      args:
+        SERVICE: audit-service
+    environment:
+      <<: [*app-env, *db-env]
+      SPRING_DATASOURCE_URL: jdbc:postgresql://audit-db:5432/audit
+      SPRING_DATASOURCE_USERNAME: audit_app
+      SPRING_DATASOURCE_PASSWORD: ${AUDIT_DB_PASSWORD:?Set AUDIT_DB_PASSWORD}
+      APP_TICKETING_EXPLANATION_TICKET_URL: http://ticket-service:8080
+      APP_EXPLANATION_STORAGE_URL: http://support-service:8080
+      APP_EXPLANATION_STORAGE_TOKEN: ${APP_EXPLANATION_STORAGE_TOKEN:?Set APP_EXPLANATION_STORAGE_TOKEN}
+    depends_on:
+      audit-db: {condition: service_healthy}
+      refresh-redis: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+      support-service: {condition: service_healthy}
+
+  admin-service:
+    <<: *app
+    image: ${TICKSY_PROJECT_NAME:-ticksy-production}/admin-service:${TICKSY_IMAGE_TAG:-local}
+    build:
+      context: ../..
+      dockerfile: infra/production-local/Dockerfile
+      args:
+        SERVICE: admin-service
+    environment:
+      <<: [*app-env, *db-env]
+      SPRING_DATASOURCE_URL: jdbc:postgresql://admin-db:5432/admin
+      SPRING_DATASOURCE_USERNAME: admin_app
+      SPRING_DATASOURCE_PASSWORD: ${ADMIN_DB_PASSWORD:?Set ADMIN_DB_PASSWORD}
+      APP_MONITORING_PROMETHEUS_URL: "${APP_MONITORING_PROMETHEUS_URL:-http://prometheus:9090}"
+    depends_on:
+      admin-db: {condition: service_healthy}
+      refresh-redis: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+
+  support-service:
+    <<: *app
+    image: ${TICKSY_PROJECT_NAME:-ticksy-production}/support-service:${TICKSY_IMAGE_TAG:-local}
+    build:
+      context: ../..
+      dockerfile: infra/production-local/Dockerfile
+      args:
+        SERVICE: support-service
+    environment:
+      <<: [*app-env, *db-env]
+      SPRING_DATASOURCE_URL: jdbc:postgresql://support-db:5432/support
+      SPRING_DATASOURCE_USERNAME: support_app
+      SPRING_DATASOURCE_PASSWORD: ${SUPPORT_DB_PASSWORD:?Set SUPPORT_DB_PASSWORD}
+      APP_EXPLANATION_STORAGE_TOKEN: ${APP_EXPLANATION_STORAGE_TOKEN:?Set APP_EXPLANATION_STORAGE_TOKEN}
+      APP_EXPLANATION_STORAGE_ROOT: /app/uploads/explanations
+    volumes:
+      - support-uploads-data:/app/uploads/explanations
+    depends_on:
+      support-db: {condition: service_healthy}
+      refresh-redis: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+
+  payment-gateway-service:
+    <<: *app
+    image: ${TICKSY_PROJECT_NAME:-ticksy-production}/payment-gateway-service:${TICKSY_IMAGE_TAG:-local}
+    build:
+      context: ../..
+      dockerfile: infra/production-local/Dockerfile
+      args:
+        SERVICE: payment-gateway-service
+    environment:
+      <<: [*app-env, *db-env]
+      SPRING_DATASOURCE_URL: jdbc:postgresql://payment-gateway-db:5432/payment_gateway
+      SPRING_DATASOURCE_USERNAME: payment_gateway_app
+      SPRING_DATASOURCE_PASSWORD: ${PAYMENT_GATEWAY_DB_PASSWORD:?Set PAYMENT_GATEWAY_DB_PASSWORD}
+      APP_PAYMENT_PROVIDER_TOKEN: ${APP_PAYMENT_PROVIDER_TOKEN:?Set APP_PAYMENT_PROVIDER_TOKEN}
+      APP_INTERNAL_SERVICE_TOKEN: ${APP_INTERNAL_SERVICE_TOKEN:?Set APP_INTERNAL_SERVICE_TOKEN}
+      APP_PG_CHECKOUT_SIGNING_KEY: ${APP_PG_CHECKOUT_SIGNING_KEY:?Set APP_PG_CHECKOUT_SIGNING_KEY}
+      APP_FINANCIAL_SIMULATION_TOKEN: ${APP_FINANCIAL_SIMULATION_TOKEN:?Set APP_FINANCIAL_SIMULATION_TOKEN}
+      APP_FINANCIAL_SIMULATION_BASE_URL: http://payment-gateway-service:8080
+      APP_BANK_GATEWAY_BASE_URL: http://payment-gateway-service:8080
+      APP_MERCHANTS_NOTIFICATIONS_REQUIRE_HTTPS: "true"
+      APP_MERCHANTS_NOTIFICATIONS_INTERNAL_TICKET_ID: "${APP_PG_MERCHANT_ID:-1}"
+      APP_MERCHANT_NOTIFICATION_ENCRYPTION_KEY: "${APP_MERCHANT_NOTIFICATION_ENCRYPTION_KEY:-${APP_INTERNAL_SERVICE_TOKEN:?Set APP_INTERNAL_SERVICE_TOKEN}}"
+    depends_on:
+      payment-gateway-db: {condition: service_healthy}
+      refresh-redis: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+
+  refresh-redis:
+    <<: *redis
+    environment:
+      REDIS_PASSWORD: ${REFRESH_REDIS_PASSWORD:?Set REFRESH_REDIS_PASSWORD}
+    volumes:
+      - refresh-redis-data:/data
+
+  seat-redis:
+    <<: *redis
+    environment:
+      REDIS_PASSWORD: ${SEAT_REDIS_PASSWORD:?Set SEAT_REDIS_PASSWORD}
+    volumes:
+      - seat-redis-data:/data
+
+  queue-redis:
+    <<: *redis
+    environment:
+      REDIS_PASSWORD: ${QUEUE_REDIS_PASSWORD:?Set QUEUE_REDIS_PASSWORD}
+    volumes:
+      - queue-redis-data:/data
+
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    restart: "${TICKSY_RESTART_POLICY:-unless-stopped}"
+    networks: [ticket-network]
+    environment:
+      CLUSTER_ID: ${KAFKA_CLUSTER_ID:?Set KAFKA_CLUSTER_ID}
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:29093
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:29092,CONTROLLER://0.0.0.0:29093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: "0"
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-topics --bootstrap-server kafka:29092 --list >/dev/null"]
+      interval: 15s
+      timeout: 10s
+      start_period: 30s
+      retries: 15
+
+  ingress:
+    image: ${TICKSY_PROJECT_NAME:-ticksy-production}/ingress:${TICKSY_IMAGE_TAG:-local}
+    build:
+      context: ../..
+      dockerfile: infra/production-local/web.Dockerfile
+      target: ingress
+    restart: "${TICKSY_RESTART_POLICY:-unless-stopped}"
+    networks: [ticket-network, edge-network]
+    ports:
+      - "${TICKSY_HTTPS_BIND:-0.0.0.0}:${TICKSY_HTTPS_PORT:-443}:443"
+    environment:
+      TICKSY_PUBLIC_HOST: ${TICKSY_PUBLIC_HOST:?Set TICKSY_PUBLIC_HOST}
+      NGINX_ENVSUBST_FILTER: "^TICKSY_PUBLIC_HOST$"
+    volumes:
+      - {type: bind, source: ../infra-ingress/certs/localhost.pem, target: /etc/nginx/certs/localhost.pem, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: ../infra-ingress/certs/localhost-key.pem, target: /etc/nginx/certs/localhost-key.pem, read_only: true, bind: {create_host_path: false}}
+      - {type: bind, source: "${TICKSY_INGRESS_CA_FILE:?Set TICKSY_INGRESS_CA_FILE}", target: /etc/nginx/certs/ca.pem, read_only: true, bind: {create_host_path: false}}
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent --max-time 3 --cacert /etc/nginx/certs/ca.pem --resolve \"$$TICKSY_PUBLIC_HOST:443:127.0.0.1\" \"https://$$TICKSY_PUBLIC_HOST/health\""]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    depends_on:
+      admin-client-service: {condition: service_healthy}
+
+  admin-client-service:
+    image: ${TICKSY_PROJECT_NAME:-ticksy-production}/admin-client-service:${TICKSY_IMAGE_TAG:-local}
+    build:
+      context: ../..
+      dockerfile: infra/production-local/web.Dockerfile
+      target: admin-client
+    restart: "${TICKSY_RESTART_POLICY:-unless-stopped}"
+    networks: [ticket-network]
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent --max-time 3 http://127.0.0.1:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.123.0
+    profiles: [tracing]
+    restart: "${TICKSY_RESTART_POLICY:-unless-stopped}"
+    networks: [ticket-network]
+    volumes:
+      - ./otel/collector.yml:/etc/otelcol-contrib/config.yaml:ro
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    restart: "${TICKSY_RESTART_POLICY:-unless-stopped}"
+    networks: [ticket-network]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+    volumes:
+      - type: bind
+        source: ./prometheus.yml
+        target: /etc/prometheus/prometheus.yml
+        read_only: true
+        bind:
+          create_host_path: false
+      - prometheus-data:/prometheus
+    healthcheck:
+      test: ["CMD", "/bin/promtool", "check", "ready", "--url=http://127.0.0.1:9090"]
+      interval: 15s
+      timeout: 5s
+      retries: 6

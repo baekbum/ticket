@@ -14,7 +14,10 @@ const env = Object.fromEntries(readFileSync(envPath, 'utf8').trim().split(/\r?\n
 }));
 assert.match(env.TICKSY_PROJECT_NAME ?? '', /^ticksy-smoke-[a-f0-9]{8}$/);
 assert.equal(env.TICKSY_HTTPS_BIND, '127.0.0.1');
-const compose = fileURLToPath(new URL('./compose.yml', import.meta.url));
+const mode = env.TICKSY_SMOKE_MODE ?? 'production';
+assert(['production', 'production-local'].includes(mode), 'Unknown smoke mode');
+const local = mode === 'production-local';
+const compose = fileURLToPath(new URL(local ? '../production-local/compose.yml' : './compose.yml', import.meta.url));
 const composeArgs = ['compose', '--project-name', env.TICKSY_PROJECT_NAME, '--env-file', envPath, '-f', compose];
 if (process.argv[3]) composeArgs.push('-f', process.argv[3]);
 const ca = readFileSync(env.TICKSY_INGRESS_CA_FILE);
@@ -34,6 +37,14 @@ function dc(...args) {
 }
 
 function sql(database, statement) {
+    if (local) {
+        return docker([...composeArgs, 'exec', '-T', 'shared-db', 'sh', '-ec', [
+            'service=$(printf "%s" "$1" | tr "-" "_");',
+            'key=$(printf "%s_DB_PASSWORD" "$service" | tr "[:lower:]" "[:upper:]");',
+            'PGPASSWORD=$(printenv "$key") exec psql -XqAt -v ON_ERROR_STOP=1',
+            '-h 127.0.0.1 -U "${service}_app" -d "$POSTGRES_DB"',
+        ].join(' '), '_', database], statement);
+    }
     if (database === 'ticket') {
         return docker([...composeArgs, 'exec', '-T', 'ticket-db-1',
             'sh', '-ec', 'PGPASSWORD="$TICKET_DB_PASSWORD" exec psql -XqAt -v ON_ERROR_STOP=1 -h ticket-db-proxy -p 5000 -U ticket_app -d ticket'], statement);
@@ -171,34 +182,37 @@ console.log('Queue, seat hold, pending card reservation and admin audit query pa
 
 const ticketIds = dc('ps', '-q', 'ticket-service').split(/\s+/);
 const queueIds = dc('ps', '-q', 'queue-service').split(/\s+/);
-assert.equal(ticketIds.length, 2);
-assert.equal(queueIds.length, 3);
+assert.equal(ticketIds.length, local ? 1 : 2);
+assert.equal(queueIds.length, local ? 1 : 3);
 const ticketRoute = '/ticket/api/v1/event/select/id/' + eventId;
-for (let n = 0; n < 9; n++) {
-    await json(ticketRoute);
-    await api(queuePath + '/status', { token: userToken, headers: { 'X-Waiting-Token': waiting.token } });
-}
-const ingressLogs = dc('logs', '--no-color', 'ingress');
-for (const [route, count] of [[ticketRoute, 2], [queuePath + '/status', 3]]) {
-    const addresses = new Set(ingressLogs.split('\n').filter(line => line.includes(route + '"'))
-        .map(line => /upstream=(\S+)/.exec(line)?.[1]).filter(address => address && address !== '-'));
-    assert(addresses.size >= count, route + ' did not reach every replica');
-}
-
 const ticketFile = 'smoke-' + nonce + '.txt';
 docker(['exec', '-i', ticketIds[0], 'sh', '-ec', 'cat > "/app/uploads/$1"', '_', ticketFile], nonce);
-assert.equal(docker(['exec', ticketIds[1], 'cat', '/app/uploads/' + ticketFile]), nonce);
-for (const id of [ticketIds[0], queueIds[0]]) docker(['stop', '--time', '15', id]);
-try {
-    await until('Ticket replica failover', () => json(ticketRoute));
-    await until('Queue replica failover', async () => {
-        const probe = await api(queuePath + '/status', { token: userToken, headers: { 'X-Waiting-Token': waiting.token } });
-        return probe.status < 500;
-    });
-} finally {
-    docker(['start', ticketIds[0], queueIds[0]]);
+if (local) {
+    await json(ticketRoute);
+} else {
+    for (let n = 0; n < 9; n++) {
+        await json(ticketRoute);
+        await api(queuePath + '/status', { token: userToken, headers: { 'X-Waiting-Token': waiting.token } });
+    }
+    const ingressLogs = dc('logs', '--no-color', 'ingress');
+    for (const [route, count] of [[ticketRoute, 2], [queuePath + '/status', 3]]) {
+        const addresses = new Set(ingressLogs.split('\n').filter(line => line.includes(route + '"'))
+            .map(line => /upstream=(\S+)/.exec(line)?.[1]).filter(address => address && address !== '-'));
+        assert(addresses.size >= count, route + ' did not reach every replica');
+    }
+    assert.equal(docker(['exec', ticketIds[1], 'cat', '/app/uploads/' + ticketFile]), nonce);
+    for (const id of [ticketIds[0], queueIds[0]]) docker(['stop', '--time', '15', id]);
+    try {
+        await until('Ticket replica failover', () => json(ticketRoute));
+        await until('Queue replica failover', async () => {
+            const probe = await api(queuePath + '/status', { token: userToken, headers: { 'X-Waiting-Token': waiting.token } });
+            return probe.status < 500;
+        });
+    } finally {
+        docker(['start', ticketIds[0], queueIds[0]]);
+    }
+    console.log('All replica routes, failover and cross-replica ticket file reads passed');
 }
-console.log('All replica routes, failover and cross-replica ticket file reads passed');
 
 const caseId = Number(sql('audit', `WITH detection AS (
     INSERT INTO ticketing_detection_log(event_id,user_id,session_key_hash,detection_type)
@@ -239,12 +253,16 @@ const download = async id => {
 };
 await download(attachmentId);
 await download(legacyId);
-dc('up', '-d', '--no-deps', '--force-recreate', '--wait', '--wait-timeout', '240',
-    'ticket-db-1', 'ticket-service', 'support-service');
-await until('Reservation retained after database recreation', () =>
-    json('/ticket/api/v1/reservation/select/id/' + reservation.reservationId, { token: userToken }));
+if (!local) {
+    dc('up', '-d', '--no-deps', '--force-recreate', '--wait', '--wait-timeout', '240',
+        'ticket-db-1', 'ticket-service', 'support-service');
+    await until('Reservation retained after database recreation', () =>
+        json('/ticket/api/v1/reservation/select/id/' + reservation.reservationId, { token: userToken }));
+}
 const file = await api('/ticket/uploads/' + ticketFile);
 assert.equal(file.body.toString(), nonce);
 await download(attachmentId);
 await download(legacyId);
-console.log('Explanation upload and database plus both file volumes retained after recreation');
+console.log(local
+    ? 'Local ticket and explanation upload reads passed'
+    : 'Explanation upload and database plus both file volumes retained after recreation');

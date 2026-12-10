@@ -1,0 +1,11 @@
+\getenv database POSTGRES_DB
+CREATE ROLE :"app_role" LOGIN PASSWORD :'app_password';
+CREATE SCHEMA :"app_schema" AUTHORIZATION :"app_role";
+ALTER ROLE :"app_role" IN DATABASE :"database" SET search_path TO :"app_schema";
+SET LOCAL ROLE :"app_role";
+SET LOCAL search_path TO :"app_schema";
+\i :schema_path
+\if :include_outbox
+\i /opt/ticksy/notification-outbox.sql
+\endif
+RESET ROLE;

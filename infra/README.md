@@ -1,6 +1,6 @@
 # Infra
 
-Ticksy 운영 배포의 단일 진입점은 [운영 Docker Compose](production/README.md)입니다.
+Ticksy 운영 배포에는 [운영 Docker Compose](production/README.md)를 사용합니다. 저사양 PC에서 운영 설정의 기능을 확인하려면 [로컬 운영 테스트 Compose](production-local/README.md)를 사용합니다.
 
 서비스별 인프라와 모니터링 실행 파일을 관리합니다.
 

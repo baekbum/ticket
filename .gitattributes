@@ -1,4 +1,5 @@
 /gradlew text eol=lf
 /infra/production/**/*.sh text eol=lf
+/infra/production-local/**/*.sh text eol=lf
 *.bat text eol=crlf
 *.jar binary
