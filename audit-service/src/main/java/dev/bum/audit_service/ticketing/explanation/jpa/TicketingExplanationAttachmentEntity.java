@@ -20,6 +20,8 @@ import java.util.UUID;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class TicketingExplanationAttachmentEntity {
 
+    static final String EXTERNAL_PREFIX = "support:";
+
     // 첨부파일 식별자.
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -46,7 +48,7 @@ public class TicketingExplanationAttachmentEntity {
     @Column(nullable = false)
     private long sizeBytes;
 
-    // PostgreSQL BYTEA에 저장된 이미지 원본.
+    // 파일 저장소를 연결하기 전에 PostgreSQL에 저장한 이미지 원본.
     @Column(columnDefinition = "bytea")
     private byte[] content;
 
@@ -71,5 +73,14 @@ public class TicketingExplanationAttachmentEntity {
     ) {
 
         return new TicketingExplanationAttachmentEntity(submission, file);
+    }
+
+    public String storageKey() {
+        return storageKey;
+    }
+
+    public void markStoredExternally() {
+        storageKey = EXTERNAL_PREFIX + storageKey;
+        content = null;
     }
 }

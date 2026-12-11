@@ -1,0 +1,133 @@
+name: Verify and publish Ticksy
+
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Java tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - run: sh ./gradlew --no-daemon test
+
+  frontend:
+    name: Frontend (${{ matrix.directory }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        directory: [client-service, admin-client-service]
+    defaults:
+      run:
+        working-directory: ${{ matrix.directory }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: ${{ matrix.directory }}/package-lock.json
+      - run: npm ci
+      - if: matrix.directory == 'client-service'
+        run: node --test tests/*.test.mjs
+      - if: matrix.directory == 'admin-client-service'
+        run: npm test
+      - run: npm run build
+
+  docker-config:
+    name: Compose and image definitions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Validate both Compose environments
+        shell: bash
+        run: |
+          for mode in production production-local; do
+            directory="infra/$mode"
+            env_file="$RUNNER_TEMP/ticksy-$mode.env"
+            sed -E 's/\r$//; s/^([A-Z0-9_]*(PASSWORD|TOKEN|SECRET|KEY))=$/\1=ci-only-placeholder/' \
+              "$directory/$mode.env.example" > "$env_file"
+            docker compose --env-file "$env_file" -f "$directory/compose.yml" --profile '*' config --quiet
+          done
+      - name: Validate image targets
+        run: docker buildx bake --file infra/production/docker-bake.hcl --print
+
+  publish:
+    name: Publish production images to Docker Hub
+    needs: [backend, frontend, docker-config]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    env:
+      DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+      COMMIT_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Select images changed since the last successful publish
+        id: images
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          successful_shas=$(gh api --method GET \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+            -f branch="$GITHUB_REF_NAME" -f event=push -f status=success -F per_page=30 \
+            --jq '.workflow_runs[].head_sha')
+          base=''
+          while IFS= read -r sha; do
+            if [[ -n "$sha" && "$sha" != "$GITHUB_SHA" ]] && git merge-base --is-ancestor "$sha" "$GITHUB_SHA"; then
+              base="$sha"
+              break
+            fi
+          done <<< "$successful_shas"
+          targets=$(bash .github/scripts/production-image-targets.sh "$base" "$GITHUB_SHA")
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+          if [[ -n "$targets" ]]; then
+            echo "Build targets: $targets"
+          else
+            echo "No production image inputs changed."
+          fi
+      - name: Sign in to Docker Hub
+        if: steps.images.outputs.targets != ''
+        shell: bash
+        env:
+          DOCKERHUB_ACCESS_TOKEN_FOR_TICKSY: ${{ secrets.DOCKERHUB_ACCESS_TOKEN_FOR_TICKSY }}
+        run: |
+          if [[ -z "$DOCKERHUB_USERNAME" || -z "$DOCKERHUB_ACCESS_TOKEN_FOR_TICKSY" ]]; then
+            echo "::error::Set repository variable DOCKERHUB_USERNAME and repository secret DOCKERHUB_ACCESS_TOKEN_FOR_TICKSY."
+            exit 1
+          fi
+          printf '%s' "$DOCKERHUB_ACCESS_TOKEN_FOR_TICKSY" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+      - name: Create BuildKit builder
+        if: steps.images.outputs.targets != ''
+        run: docker buildx create --driver docker-container --name ticksy-ci --use
+      - name: Build and push production images
+        if: steps.images.outputs.targets != ''
+        shell: bash
+        env:
+          BAKE_TARGETS: ${{ steps.images.outputs.targets }}
+        run: |
+          read -r -a targets <<< "$BAKE_TARGETS"
+          docker buildx bake --file infra/production/docker-bake.hcl --push "${targets[@]}"

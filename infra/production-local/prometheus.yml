@@ -1,0 +1,23 @@
+global:
+  scrape_interval: 30s
+
+scrape_configs:
+  - job_name: ticksy-local
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: [auth-service:8080]
+        labels: {application: auth-service}
+      - targets: [user-service:8080]
+        labels: {application: user-service}
+      - targets: [ticket-service:8080]
+        labels: {application: ticket-service}
+      - targets: [queue-service:8080]
+        labels: {application: queue-service}
+      - targets: [audit-service:8080]
+        labels: {application: audit-service}
+      - targets: [admin-service:8080]
+        labels: {application: admin-service}
+      - targets: [support-service:8080]
+        labels: {application: support-service}
+      - targets: [payment-gateway-service:8080]
+        labels: {application: payment-gateway-service}

@@ -22,11 +22,11 @@ import dev.bum.common.service.audit.dto.TicketingDetectionLogListResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.server.ResponseStatusException;
@@ -46,7 +46,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest({TicketingDetectionLogController.class, TicketingExplanationController.class,
         TicketingExplanationManagementController.class})
-@Import(SecurityConfig.class)
+@ContextConfiguration(classes = {TicketingDetectionLogController.class, TicketingExplanationController.class,
+        TicketingExplanationManagementController.class, SecurityConfig.class})
 class TicketingDetectionLogControllerTest {
 
     private static final String URL = "/api/v1/ticketing-detection-log/select";

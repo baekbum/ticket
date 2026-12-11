@@ -1,0 +1,13 @@
+**
+!client-service/
+!client-service/**
+!admin-client-service/
+!admin-client-service/**
+!infra/
+!infra/production/
+!infra/production/nginx/
+!infra/production/nginx/**
+**/node_modules
+**/dist
+**/.env*
+**/.git

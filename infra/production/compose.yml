@@ -1,0 +1,306 @@
+name: ${TICKSY_PROJECT_NAME:-ticksy-production}
+
+x-db: &db
+  image: postgres:16-alpine
+  restart: "${TICKSY_RESTART_POLICY:-unless-stopped}"
+  networks: [ticket-network]
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+    interval: 5s
+    timeout: 3s
+    start_period: 120s
+    retries: 36
+
+x-ticket-db: &ticket-db
+  image: ${TICKSY_PROJECT_NAME:-ticksy-production}/patroni-pg16:${TICKSY_IMAGE_TAG:-local}
+  build: {context: ./ticket-db}
+  restart: "${TICKSY_RESTART_POLICY:-unless-stopped}"
+  networks: [ticket-network]
+  shm_size: 256m
+  stop_grace_period: 30s
+  healthcheck:
+    test: ["CMD-SHELL", "curl -fsS --max-time 2 http://127.0.0.1:8008/health"]
+    interval: 5s
+    timeout: 3s
+    start_period: 90s
+    retries: 12
+
+x-ticket-db-env: &ticket-db-env
+  PATRONI_SUPERUSER_USERNAME: postgres
+  PATRONI_SUPERUSER_PASSWORD: ${TICKET_DB_SUPERUSER_PASSWORD:?Set TICKET_DB_SUPERUSER_PASSWORD}
+  PATRONI_REPLICATION_USERNAME: ticket_replication
+  PATRONI_REPLICATION_PASSWORD: ${TICKET_DB_REPLICATION_PASSWORD:?Set TICKET_DB_REPLICATION_PASSWORD}
+  PATRONI_RESTAPI_USERNAME: ticksy_operator
+  PATRONI_RESTAPI_PASSWORD: ${TICKET_DB_OPERATOR_PASSWORD:?Set TICKET_DB_OPERATOR_PASSWORD}
+  TICKET_DB_PASSWORD: ${TICKET_DB_PASSWORD:?Set TICKET_DB_PASSWORD}
+  TICKET_DB_MONITOR_PASSWORD: ${TICKET_DB_MONITOR_PASSWORD:?Set TICKET_DB_MONITOR_PASSWORD}
+  TICKET_DB_INITIALIZE_SCHEMA: "${TICKET_DB_INITIALIZE_SCHEMA:-true}"
+
+x-ticket-etcd: &ticket-etcd
+  image: ${TICKSY_ETCD_IMAGE:-quay.io/coreos/etcd:v3.5.21}
+  restart: "${TICKSY_RESTART_POLICY:-unless-stopped}"
+  networks: [ticket-network]
+  entrypoint: ["/usr/local/bin/etcd"]
+  command: []
+  healthcheck:
+    test: ["CMD", "/usr/local/bin/etcdctl", "--endpoints=http://127.0.0.1:2379", "endpoint", "health"]
+    interval: 5s
+    timeout: 4s
+    retries: 12
+
+x-ticket-etcd-env: &ticket-etcd-env
+  ETCD_DATA_DIR: /etcd-data
+  ETCD_LISTEN_CLIENT_URLS: http://0.0.0.0:2379
+  ETCD_LISTEN_PEER_URLS: http://0.0.0.0:2380
+  ETCD_INITIAL_CLUSTER: ticket-etcd-1=http://ticket-etcd-1:2380,ticket-etcd-2=http://ticket-etcd-2:2380,ticket-etcd-3=http://ticket-etcd-3:2380
+  ETCD_INITIAL_CLUSTER_STATE: new
+  ETCD_INITIAL_CLUSTER_TOKEN: ticksy-ticket-db
+  ETCD_AUTO_COMPACTION_MODE: periodic
+  ETCD_AUTO_COMPACTION_RETENTION: 1h
+
+x-ticket-exporter: &ticket-exporter
+  image: prometheuscommunity/postgres-exporter:v0.17.1
+  restart: "${TICKSY_RESTART_POLICY:-unless-stopped}"
+  networks: [ticket-network]
+  command: ["--collector.stat_statements", "--collector.stat_wal_receiver", "--collector.replication_slot", "--collector.xlog_location"]
+
+x-ticket-exporter-env: &ticket-exporter-env
+  DATA_SOURCE_USER: ticket_monitor
+  DATA_SOURCE_PASS: ${TICKET_DB_MONITOR_PASSWORD:?Set TICKET_DB_MONITOR_PASSWORD}
+
+services:
+  auth-service:
+    extends: {file: ./services.yml, service: auth-service}
+
+  user-service:
+    extends: {file: ./services.yml, service: user-service}
+
+  ticket-service:
+    extends: {file: ./services.yml, service: ticket-service}
+
+  queue-service:
+    extends: {file: ./services.yml, service: queue-service}
+
+  audit-service:
+    extends: {file: ./services.yml, service: audit-service}
+
+  admin-service:
+    extends: {file: ./services.yml, service: admin-service}
+
+  support-service:
+    extends: {file: ./services.yml, service: support-service}
+
+  payment-gateway-service:
+    extends: {file: ./services.yml, service: payment-gateway-service}
+
+  auth-db:
+    <<: *db
+    environment:
+      POSTGRES_DB: auth
+      POSTGRES_USER: auth_app
+      POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD}
+    volumes:
+      - auth-db-data:/var/lib/postgresql/data
+      - ../../auth-service/src/main/resources/sql/schema.sql:/docker-entrypoint-initdb.d/010-schema.sql:ro
+      - ./db/0002-notification-outbox.sql:/docker-entrypoint-initdb.d/020-notification-outbox.sql:ro
+
+  user-db:
+    <<: *db
+    environment:
+      POSTGRES_DB: user
+      POSTGRES_USER: user_app
+      POSTGRES_PASSWORD: ${USER_DB_PASSWORD:?Set USER_DB_PASSWORD}
+    volumes:
+      - user-db-data:/var/lib/postgresql/data
+      - ../../user-service/src/main/resources/sql/schema.sql:/docker-entrypoint-initdb.d/010-schema.sql:ro
+      - ./db/0002-notification-outbox.sql:/docker-entrypoint-initdb.d/020-notification-outbox.sql:ro
+
+  ticket-db-1:
+    <<: *ticket-db
+    environment:
+      <<: *ticket-db-env
+      PATRONI_NAME: ticket-db-1
+      PATRONI_RESTAPI_CONNECT_ADDRESS: ticket-db-1:8008
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: ticket-db-1:5432
+    volumes:
+      - ticket-db-1-data:/var/lib/postgresql/data
+      - ../../ticket-service/src/main/resources/sql/schema.sql:/initdb/schema.sql:ro
+      - ./db/0002-notification-outbox.sql:/initdb/outbox.sql:ro
+
+  ticket-etcd-1:
+    <<: *ticket-etcd
+    environment:
+      <<: *ticket-etcd-env
+      ETCD_NAME: ticket-etcd-1
+      ETCD_ADVERTISE_CLIENT_URLS: http://ticket-etcd-1:2379
+      ETCD_INITIAL_ADVERTISE_PEER_URLS: http://ticket-etcd-1:2380
+    volumes:
+      - ticket-etcd-1-data:/etcd-data
+
+  ticket-db-2:
+    <<: *ticket-db
+    environment:
+      <<: *ticket-db-env
+      PATRONI_NAME: ticket-db-2
+      PATRONI_RESTAPI_CONNECT_ADDRESS: ticket-db-2:8008
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: ticket-db-2:5432
+    volumes:
+      - ticket-db-2-data:/var/lib/postgresql/data
+      - ../../ticket-service/src/main/resources/sql/schema.sql:/initdb/schema.sql:ro
+      - ./db/0002-notification-outbox.sql:/initdb/outbox.sql:ro
+
+  ticket-etcd-2:
+    <<: *ticket-etcd
+    environment:
+      <<: *ticket-etcd-env
+      ETCD_NAME: ticket-etcd-2
+      ETCD_ADVERTISE_CLIENT_URLS: http://ticket-etcd-2:2379
+      ETCD_INITIAL_ADVERTISE_PEER_URLS: http://ticket-etcd-2:2380
+    volumes:
+      - ticket-etcd-2-data:/etcd-data
+
+  ticket-db-3:
+    <<: *ticket-db
+    environment:
+      <<: *ticket-db-env
+      PATRONI_NAME: ticket-db-3
+      PATRONI_RESTAPI_CONNECT_ADDRESS: ticket-db-3:8008
+      PATRONI_POSTGRESQL_CONNECT_ADDRESS: ticket-db-3:5432
+    volumes:
+      - ticket-db-3-data:/var/lib/postgresql/data
+      - ../../ticket-service/src/main/resources/sql/schema.sql:/initdb/schema.sql:ro
+      - ./db/0002-notification-outbox.sql:/initdb/outbox.sql:ro
+
+  ticket-etcd-3:
+    <<: *ticket-etcd
+    environment:
+      <<: *ticket-etcd-env
+      ETCD_NAME: ticket-etcd-3
+      ETCD_ADVERTISE_CLIENT_URLS: http://ticket-etcd-3:2379
+      ETCD_INITIAL_ADVERTISE_PEER_URLS: http://ticket-etcd-3:2380
+    volumes:
+      - ticket-etcd-3-data:/etcd-data
+
+  ticket-db-proxy:
+    image: haproxy:3.0-alpine
+    restart: "${TICKSY_RESTART_POLICY:-unless-stopped}"
+    networks: [ticket-network]
+    volumes:
+      - ./ticket-db/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8404/health"]
+      interval: 5s
+      timeout: 3s
+      start_period: 120s
+      retries: 24
+
+  ticket-db-exporter-1:
+    <<: *ticket-exporter
+    environment:
+      <<: *ticket-exporter-env
+      DATA_SOURCE_URI: ticket-db-1:5432/ticket?sslmode=disable
+
+  ticket-db-exporter-2:
+    <<: *ticket-exporter
+    environment:
+      <<: *ticket-exporter-env
+      DATA_SOURCE_URI: ticket-db-2:5432/ticket?sslmode=disable
+
+  ticket-db-exporter-3:
+    <<: *ticket-exporter
+    environment:
+      <<: *ticket-exporter-env
+      DATA_SOURCE_URI: ticket-db-3:5432/ticket?sslmode=disable
+
+  audit-db:
+    <<: *db
+    environment:
+      POSTGRES_DB: audit
+      POSTGRES_USER: audit_app
+      POSTGRES_PASSWORD: ${AUDIT_DB_PASSWORD:?Set AUDIT_DB_PASSWORD}
+    volumes:
+      - audit-db-data:/var/lib/postgresql/data
+      - ../../audit-service/src/main/resources/sql/schema.sql:/docker-entrypoint-initdb.d/010-schema.sql:ro
+
+  admin-db:
+    <<: *db
+    environment:
+      POSTGRES_DB: admin
+      POSTGRES_USER: admin_app
+      POSTGRES_PASSWORD: ${ADMIN_DB_PASSWORD:?Set ADMIN_DB_PASSWORD}
+    volumes:
+      - admin-db-data:/var/lib/postgresql/data
+      - ../../admin-service/src/main/resources/sql/schema.sql:/docker-entrypoint-initdb.d/010-schema.sql:ro
+      - ./db/0002-notification-outbox.sql:/docker-entrypoint-initdb.d/020-notification-outbox.sql:ro
+
+  support-db:
+    <<: *db
+    environment:
+      POSTGRES_DB: support
+      POSTGRES_USER: support_app
+      POSTGRES_PASSWORD: ${SUPPORT_DB_PASSWORD:?Set SUPPORT_DB_PASSWORD}
+    volumes:
+      - support-db-data:/var/lib/postgresql/data
+      - ../../support-service/src/main/resources/sql/schema.sql:/docker-entrypoint-initdb.d/010-schema.sql:ro
+
+  payment-gateway-db:
+    <<: *db
+    environment:
+      POSTGRES_DB: payment_gateway
+      POSTGRES_USER: payment_gateway_app
+      POSTGRES_PASSWORD: ${PAYMENT_GATEWAY_DB_PASSWORD:?Set PAYMENT_GATEWAY_DB_PASSWORD}
+    volumes:
+      - payment-gateway-db-data:/var/lib/postgresql/data
+      - ../../payment-gateway-service/src/main/resources/sql/schema.sql:/docker-entrypoint-initdb.d/010-schema.sql:ro
+      - ./db/0002-notification-outbox.sql:/docker-entrypoint-initdb.d/020-notification-outbox.sql:ro
+
+  refresh-redis:
+    extends: {file: ./services.yml, service: refresh-redis}
+
+  seat-redis:
+    extends: {file: ./services.yml, service: seat-redis}
+
+  queue-redis:
+    extends: {file: ./services.yml, service: queue-redis}
+
+  kafka:
+    extends: {file: ./services.yml, service: kafka}
+
+  ingress:
+    extends: {file: ./services.yml, service: ingress}
+
+  admin-client-service:
+    extends: {file: ./services.yml, service: admin-client-service}
+
+  otel-collector:
+    extends: {file: ./services.yml, service: otel-collector}
+
+  prometheus:
+    extends: {file: ./services.yml, service: prometheus}
+
+networks:
+  ticket-network:
+    name: ${TICKSY_INTERNAL_NETWORK:-ticket-network}
+  edge-network:
+    name: ${TICKSY_EDGE_NETWORK:-edge-network}
+
+volumes:
+  auth-db-data: {}
+  user-db-data: {}
+  ticket-db-1-data: {}
+  ticket-etcd-1-data: {}
+  ticket-db-2-data: {}
+  ticket-etcd-2-data: {}
+  ticket-db-3-data: {}
+  ticket-etcd-3-data: {}
+  audit-db-data: {}
+  admin-db-data: {}
+  support-db-data: {}
+  payment-gateway-db-data: {}
+  refresh-redis-data: {}
+  seat-redis-data: {}
+  queue-redis-data: {}
+  kafka-data: {}
+  ticket-uploads-data: {}
+  support-uploads-data: {}
+  prometheus-data: {}

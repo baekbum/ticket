@@ -90,7 +90,12 @@ export default function MyTicketDetailDialog({ reservationId, request, onClose, 
     return () => controller.abort();
   }, [isGatewayPayment, request, reservationId, retry]);
   const paymentIsRefundable = payment?.status === 'PAID' || payment?.status === 'PARTIALLY_REFUNDED';
-  const canCancelUnpaid = isGatewayPayment && isBankTransfer && payment?.status === 'WAITING_DEPOSIT'
+  // 계좌 발급 준비 중에는 은행만 지정되고 PG 결제번호나 계좌번호가 아직 없을 수 있다.
+  const isUnpaidBankTransfer = isBankTransfer && (
+    (payment.status === 'WAITING_DEPOSIT' && isGatewayPayment)
+    || (payment.status === 'READY' && Boolean(payment.bankName?.trim()))
+  );
+  const canCancelUnpaid = isUnpaidBankTransfer
     && detail != null && detail.tickets.length > 0 && detail.tickets.every((ticket) => ticket.status === 'PENDING_PAYMENT');
   const canRefund = isGatewayPayment && paymentIsRefundable;
 
@@ -257,7 +262,7 @@ export default function MyTicketDetailDialog({ reservationId, request, onClose, 
               disabled={isProcessing || !(canCancelUnpaid || (canRefund && ticket.status === 'PAID'))}
               onChange={(event) => selectCancellationTicket(ticket.ticketId, event.target.checked)} />
           </td></tr>)}</tbody>
-        </table></div>{canCancelUnpaid && <p>입금 전에는 예매한 좌석을 모두 함께 취소할 수 있습니다.</p>}
+        </table></div>{canCancelUnpaid && <p>입금 전에는 부분 취소가 불가능 합니다.</p>}
           {!detail.tickets.length && <p>발급된 티켓이 없습니다.</p>}
           {isGatewayPayment && <section aria-label="환불 신청 이력"><h3>환불 신청 이력</h3>
             {applicationsError && <p role="alert">{applicationsError} <button type="button" onClick={() => setRetry((value) => value + 1)}>이력 다시 확인</button></p>}

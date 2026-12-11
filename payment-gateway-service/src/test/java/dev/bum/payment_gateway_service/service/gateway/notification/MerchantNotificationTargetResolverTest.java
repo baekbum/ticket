@@ -4,6 +4,7 @@ import dev.bum.common.service.paymentgateway.notification.CardPaymentNotificatio
 import dev.bum.payment_gateway_service.dto.gateway.MerchantNotificationTarget;
 import dev.bum.payment_gateway_service.jpa.merchant.*;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.Optional;
 
@@ -51,6 +52,32 @@ class MerchantNotificationTargetResolverTest {
         endpoint.changeActive(false);
         assertThatThrownBy(() -> resolver.resolve(1L, CardPaymentNotification.CONTRACT, "merchant"))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void productionAllowsHttpOnlyForTheConfiguredTicketMerchantAndExactCallbacks() {
+        ReflectionTestUtils.setField(resolver, "requireHttps", true);
+        ReflectionTestUtils.setField(resolver, "internalTicketMerchantId", 1L);
+
+        String callback = "/api/v1/payments/internal/gateway/card/notifications";
+        String internal = "http://ticket-service:8080" + callback;
+        register(1L, internal, "secret");
+        assertThat(resolver.resolve(1L, CardPaymentNotification.CONTRACT, "merchant").url().toString())
+                .isEqualTo(internal);
+
+        register(2L, internal, "secret");
+        assertThatThrownBy(() -> resolver.resolve(2L, CardPaymentNotification.CONTRACT, "merchant"))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        for (String destination : new String[]{"http://outside.example" + callback, internal + "/extra"}) {
+            register(1L, destination, "secret");
+            assertThatThrownBy(() -> resolver.resolve(1L, CardPaymentNotification.CONTRACT, "merchant"))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+
+        register(2L, "https://outside.example" + callback, "secret");
+        assertThat(resolver.resolve(2L, CardPaymentNotification.CONTRACT, "merchant").url().getScheme())
+                .isEqualTo("https");
     }
 
     @Test
