@@ -10,6 +10,7 @@ WORKDIR /src
 COPY admin-client-service/package*.json ./
 RUN npm ci
 COPY admin-client-service/ ./
+ARG VITE_TICKSY_URL
 RUN npm run build
 
 FROM nginx:1.28-alpine AS nginx

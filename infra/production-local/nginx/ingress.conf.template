@@ -51,7 +51,7 @@ log_format ticksy_upstream '$remote_addr [$time_local] "$request_method $uri" $s
 server {
     listen 443 ssl default_server;
     http2 on;
-    server_name ${TICKSY_PUBLIC_HOST};
+    server_name ${TICKSY_PUBLIC_HOST} ${TICKSY_CUSTOMER_HOST} ${TICKSY_ADMIN_HOST};
     ssl_certificate /etc/nginx/certs/localhost.pem;
     ssl_certificate_key /etc/nginx/certs/localhost-key.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
@@ -76,10 +76,17 @@ server {
 
     # Include the resolved peer in the internal access log for deployment verification.
     access_log /var/log/nginx/access.log ticksy_upstream;
-    if ($host != ${TICKSY_PUBLIC_HOST}) { return 421; }
+    set $ticksy_host_allowed 0;
+    if ($host = "${TICKSY_PUBLIC_HOST}") { set $ticksy_host_allowed 1; }
+    if ($host = "${TICKSY_CUSTOMER_HOST}") { set $ticksy_host_allowed 1; }
+    if ($host = "${TICKSY_ADMIN_HOST}") { set $ticksy_host_allowed 1; }
+    if ($ticksy_host_allowed = 0) { return 421; }
 
     location = /health { access_log off; return 200 "ok\n"; }
-    location = /admin { return 308 /admin/; }
+    location = /admin {
+        if ($host = "${TICKSY_CUSTOMER_HOST}") { return 404; }
+        return 308 /admin/$is_args$args;
+    }
 
     # Application diagnostics and service-only endpoints never pass through public routing.
     location ~* ^/(?:auth/|user/|ticket/|queue/|support/|audit/|admin-api/|payment-gateway/)?(?:actuator|internal|h2-console)(?:/|$) {
@@ -123,11 +130,18 @@ server {
     }
 
     location /admin-api/ {
+        if ($host = "${TICKSY_CUSTOMER_HOST}") { return 404; }
         proxy_pass http://admin-service/;
     }
 
     location /admin/ {
+        if ($host = "${TICKSY_CUSTOMER_HOST}") { return 404; }
         proxy_pass http://admin-client-service;
+    }
+
+    location = / {
+        if ($host = "${TICKSY_ADMIN_HOST}") { return 308 /admin/$is_args$args; }
+        try_files /index.html =404;
     }
 
     location / {

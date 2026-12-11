@@ -41,6 +41,7 @@ smoke ps
 `prepare-smoke.sh`는 테스트용 비밀번호와 분리된 프로젝트 이름이 담긴 환경 파일을 생성합니다. 첫 빌드의 병렬 작업 수는 위 명령에서 1로 제한합니다.
 
 - Ticksy 웹은 `https://localhost:18444/`, 관리자는 `https://localhost:18444/admin/`입니다.
+- 별칭을 사용할 때는 `.env`의 `TICKSY_CUSTOMER_HOST`와 `TICKSY_ADMIN_HOST`에 각 호스트 이름을 설정합니다. 두 이름을 Windows `hosts`에서 `127.0.0.1`에 연결하고 인증서에도 포함합니다. 관리자 호스트의 루트는 `/admin/`으로 이동합니다. 별칭을 처음 적용하거나 변경하면 `docker compose up -d --build --no-deps admin-client-service`로 관리자 화면의 Ticksy 링크를 갱신한 다음 `docker compose up -d --no-deps --force-recreate ingress`를 실행합니다.
 - 테스트를 마치면 `smoke stop`으로 중지하고, 생성한 컨테이너를 다시 사용할 때는 `smoke start`를 실행합니다.
 - `smoke down`은 컨테이너와 네트워크를 정리하고 명명 볼륨을 보존합니다. 다음에 시작할 때는 `smoke up -d`를 실행합니다.
 - 모든 서비스의 재시작 정책은 `no`입니다. Docker Desktop을 다시 켜도 직접 시작할 때까지 중지 상태에 있습니다.

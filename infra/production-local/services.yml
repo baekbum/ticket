@@ -294,7 +294,9 @@ services:
       - "${TICKSY_HTTPS_BIND:-0.0.0.0}:${TICKSY_HTTPS_PORT:-443}:443"
     environment:
       TICKSY_PUBLIC_HOST: ${TICKSY_PUBLIC_HOST:?Set TICKSY_PUBLIC_HOST}
-      NGINX_ENVSUBST_FILTER: "^TICKSY_PUBLIC_HOST$"
+      TICKSY_CUSTOMER_HOST: "${TICKSY_CUSTOMER_HOST:-}"
+      TICKSY_ADMIN_HOST: "${TICKSY_ADMIN_HOST:-}"
+      NGINX_ENVSUBST_FILTER: "^TICKSY_(PUBLIC|CUSTOMER|ADMIN)_HOST$"
     volumes:
       - {type: bind, source: ../infra-ingress/certs/localhost.pem, target: /etc/nginx/certs/localhost.pem, read_only: true, bind: {create_host_path: false}}
       - {type: bind, source: ../infra-ingress/certs/localhost-key.pem, target: /etc/nginx/certs/localhost-key.pem, read_only: true, bind: {create_host_path: false}}
