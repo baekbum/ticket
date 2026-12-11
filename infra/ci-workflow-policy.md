@@ -6,10 +6,10 @@
 
 | 이벤트 | 검증 | Docker Hub 발행 |
 | --- | --- | --- |
-| PR | 실행 | 건너뜀 |
+| `develop` 대상 PR을 열거나 다시 열거나 새 커밋으로 갱신 | 실행 | 건너뜀 |
 | `main`에 Push | 실행 | 검증이 모두 통과하고 빌드 대상이 있으면 실행 |
-| `develop` 및 기능 브랜치에 Push | 실행 | 건너뜀 |
-| 그 밖의 브랜치에 Push | 실행 | 건너뜀 |
+| `main` 외 브랜치에 Push | 건너뜀 | 건너뜀 |
+| `develop` 외 브랜치를 대상으로 한 PR | 건너뜀 | 건너뜀 |
 
 - 백엔드는 Java 21과 Gradle Wrapper로 `test`를 실행합니다. 별도 PostgreSQL·Redis 환경값을 요구하는 테스트는 해당 값이 있을 때 실행됩니다.
 - Ticksy와 관리자 프런트엔드는 Node.js 24에서 각각 `npm ci`, 테스트, `npm run build`를 실행합니다.
