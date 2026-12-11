@@ -72,7 +72,7 @@ jobs:
   publish:
     name: Publish production images to Docker Hub
     needs: [backend, frontend, docker-config]
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/service/CI-CD')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       actions: read
