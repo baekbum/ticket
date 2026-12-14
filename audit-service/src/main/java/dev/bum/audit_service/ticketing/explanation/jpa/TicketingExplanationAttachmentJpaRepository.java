@@ -10,9 +10,11 @@ import java.util.Optional;
 public interface TicketingExplanationAttachmentJpaRepository extends JpaRepository<TicketingExplanationAttachmentEntity, Long> {
 
     @Query("""
-            select a.originalName as originalName, a.contentType as contentType, a.content as content
+            select a.originalName as originalName, a.contentType as contentType,
+                   a.content as content, a.storageKey as storageKey
             from TicketingExplanationAttachmentEntity a
-            where a.submission.explanation.id = :caseId and a.id = :attachmentId and a.content is not null
+            where a.submission.explanation.id = :caseId and a.id = :attachmentId
+              and (a.content is not null or a.storageKey like 'support:%')
             """)
     Optional<AttachmentContent> findContentByCaseIdAndAttachmentId(
             @Param("caseId") long caseId,
@@ -23,7 +25,8 @@ public interface TicketingExplanationAttachmentJpaRepository extends JpaReposito
             select a.submission.id as submissionId, a.id as id, a.originalName as originalName,
                    a.contentType as contentType, a.sizeBytes as sizeBytes
             from TicketingExplanationAttachmentEntity a
-            where a.submission.explanation.id = :caseId and a.content is not null
+            where a.submission.explanation.id = :caseId
+              and (a.content is not null or a.storageKey like 'support:%')
             order by a.id
             """)
     List<AttachmentMetadata> findMetadataByCaseId(@Param("caseId") long caseId);
@@ -34,6 +37,8 @@ public interface TicketingExplanationAttachmentJpaRepository extends JpaReposito
         String getContentType();
 
         byte[] getContent();
+
+        String getStorageKey();
     }
 
     interface AttachmentMetadata {

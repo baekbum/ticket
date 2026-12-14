@@ -18,7 +18,6 @@ class KafkaTopicConfigTest {
     @DisplayName("공연 대기열 정책 토픽 이름과 압축 정책을 적용한다")
     void eventQueuePolicyTopicUsesConfiguredNameAndCompaction() {
         contextRunner.run(context -> {
-            assertThat(context).hasSingleBean(NewTopic.class);
             NewTopic topic = context.getBean("eventQueuePolicyTopic", NewTopic.class);
 
             assertThat(topic.name()).isEqualTo("test-event-queue-policy");

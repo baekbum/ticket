@@ -1,0 +1,43 @@
+scope: ticksy-ticket
+namespace: /service/
+restapi:
+  listen: 0.0.0.0:8008
+etcd3:
+  hosts: [ticket-etcd-1:2379, ticket-etcd-2:2379, ticket-etcd-3:2379]
+bootstrap:
+  dcs:
+    ttl: 30
+    loop_wait: 5
+    retry_timeout: 10
+    check_timeline: true
+    maximum_lag_on_failover: 1048576
+    synchronous_mode: true
+    synchronous_mode_strict: true
+    synchronous_node_count: 1
+    postgresql:
+      use_pg_rewind: true
+      use_slots: true
+      parameters:
+        synchronous_commit: 'on'
+        wal_log_hints: 'on'
+        max_slot_wal_keep_size: 2048MB
+        max_wal_size: 1GB
+        max_connections: 100
+        shared_preload_libraries: pg_stat_statements
+  initdb:
+    - data-checksums
+    - auth-local: peer
+    - auth-host: scram-sha-256
+  pg_hba:
+    - local all postgres peer
+    - host replication ticket_replication all scram-sha-256
+    - host ticket ticket_app,ticket_monitor all scram-sha-256
+    - host postgres postgres all scram-sha-256
+  post_bootstrap: /etc/ticksy/bootstrap.sh
+postgresql:
+  listen: 0.0.0.0:5432
+  data_dir: /var/lib/postgresql/data/pgdata
+  remove_data_directory_on_rewind_failure: false
+  remove_data_directory_on_diverged_timelines: false
+  parameters:
+    unix_socket_directories: /var/run/postgresql

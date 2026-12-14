@@ -30,6 +30,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health", "/actuator/prometheus").permitAll()
+                        .requestMatchers("/internal/explanation-attachments/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/*/notice/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/*/faq/**").permitAll()
                         .requestMatchers("/api/*/manage/**").hasRole("ADMIN")

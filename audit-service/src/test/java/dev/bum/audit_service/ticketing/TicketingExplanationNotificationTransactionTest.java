@@ -1,6 +1,7 @@
 package dev.bum.audit_service.ticketing;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.bum.audit_service.ticketing.explanation.client.ExplanationStorageClient;
 import dev.bum.audit_service.ticketing.detection.jpa.TicketingDetectionLogEntity;
 import dev.bum.audit_service.ticketing.detection.jpa.TicketingDetectionLogJpaRepository;
 import dev.bum.audit_service.ticketing.explanation.jpa.TicketingExplanationEntity;
@@ -55,7 +56,8 @@ class TicketingExplanationNotificationTransactionTest {
     @EnableJpaRepositories(basePackageClasses = {
             TicketingDetectionLogJpaRepository.class, TicketingExplanationRepository.class, NotificationOutboxRepository.class
     })
-    @Import({TicketingExplanationService.class, TicketingExplanationDetailsRepository.class, NotificationOutboxService.class})
+    @Import({TicketingExplanationService.class, TicketingExplanationDetailsRepository.class,
+            ExplanationStorageClient.class, NotificationOutboxService.class})
     static class Config {
 
         @Bean

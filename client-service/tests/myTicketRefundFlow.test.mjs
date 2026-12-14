@@ -159,6 +159,24 @@ test('입금 전 취소는 전체 티켓을 기존 취소 API에 한 번 보내�
   } finally { await run.close(); }
 });
 
+test('무통장 계좌 발급 준비 중에도 PG 거래번호 없이 미입금 예매 전체를 취소할 수 있다', async () => {
+  const value = unpaidDetail();
+  value.payment = { ...value.payment, status: 'READY', pgPaymentId: null, accountNumber: null };
+  const run = await cancellationScenario(value);
+  try {
+    assert.ok(cancellationCheckboxes().every((input) => !input.disabled));
+    await openCancellationConfirmation();
+    assert.ok(cancellationCheckboxes().every((input) => input.checked));
+    await act(async () => findButton('예매 취소하기').click());
+    const writes = run.calls.filter((call) => call.options.method !== 'GET');
+    assert.equal(writes.length, 1);
+    assert.equal(writes[0].url, '/ticket/api/v1/reservation/cancel/id/2');
+    assert.equal(writes[0].options.method, 'PUT');
+    assert.deepEqual(JSON.parse(writes[0].options.body).selectedTicketIdList, [1, 2]);
+    assert.equal(run.changed, 1);
+  } finally { await run.close(); }
+});
+
 test('취소 처리 중 연속 확정과 닫기를 막고 같은 요청을 중복 전송하지 않는다', async () => {
   let release;
   const pending = new Promise((resolve) => { release = resolve; });
@@ -216,12 +234,13 @@ test('취소 응답이 유실되어도 상태 재조회로 취소 완료를 표�
 });
 
 test('취소·만료 및 상태가 맞지 않는 거래는 체크해도 취소를 신청할 수 없다', async () => {
-  for (const [method, status, ticketStatus, pgPaymentId] of [
+  for (const [method, status, ticketStatus, pgPaymentId, bankName = '우리은행'] of [
     ['BANK_TRANSFER', 'CANCELLED', 'CANCELLED', 'pg-1'], ['BANK_TRANSFER', 'EXPIRED', 'EXPIRED', 'pg-1'],
     ['BANK_TRANSFER', 'WAITING_DEPOSIT', 'PAID', 'pg-1'], ['BANK_TRANSFER', 'WAITING_DEPOSIT', 'PENDING_PAYMENT', null],
+    ['BANK_TRANSFER', 'READY', 'PENDING_PAYMENT', null, null], ['CREDIT_CARD', 'READY', 'PENDING_PAYMENT', 'pg-1'],
   ]) {
     const value = unpaidDetail();
-    value.payment = { ...value.payment, method, status, pgPaymentId };
+    value.payment = { ...value.payment, method, status, pgPaymentId, bankName };
     value.tickets = value.tickets.map((ticket) => ({ ...ticket, status: ticketStatus }));
     const run = await cancellationScenario(value);
     try {
