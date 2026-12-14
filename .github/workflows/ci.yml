@@ -3,8 +3,10 @@ name: Verify and publish Ticksy
 on:
   push:
     branches:
-      - '**'
+      - main
   pull_request:
+    branches:
+      - develop
 
 permissions:
   contents: read
