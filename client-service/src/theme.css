@@ -11,7 +11,6 @@
   --live-line: #dce5dc;
   color: var(--live-ink);
   background: var(--live-paper);
-  font-family: Pretendard, "Noto Sans KR", "Malgun Gothic", Inter, system-ui, sans-serif;
   font-synthesis: none;
 }
 html { scroll-behavior: smooth; scroll-padding-top: 24px; }
@@ -164,36 +163,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .search-field-menu button:hover, .search-field-menu button.selected { background: var(--live-soft); }
 
 .search-submit {
-  position: relative;
+  display: grid;
+  place-items: center;
   padding: 0;
   border: 0;
   border-radius: 11px;
   background: var(--live-green);
-  color: #fff;
-}
-
-.search-submit::before, .search-submit::after {
-  position: absolute;
-  content: "";
-}
-
-.search-submit::before {
-  top: calc(50% - 8px);
-  left: calc(50% - 8px);
-  width: 10px;
-  height: 10px;
-  border: 2px solid currentColor;
-  border-radius: 50%;
-}
-
-.search-submit::after {
-  top: calc(50% + 5px);
-  left: calc(50% + 3px);
-  width: 6px;
-  height: 2px;
-  border-radius: 2px;
-  background: currentColor;
-  transform: rotate(45deg);
+  font-size: 23px;
 }
 
 .search-submit:hover { background: #1d4b35; }
@@ -220,6 +196,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 
 .category-nav button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   flex-shrink: 0;
   align-self: center;
   min-height: 38px;
@@ -230,6 +209,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   font-weight: 740;
   white-space: nowrap;
 }
+
+.category-nav .tossface-icon { font-size: 17px; }
 
 .category-nav button:hover, .category-nav .active-category {
   background: var(--live-soft);
@@ -808,6 +789,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .footer-contact span { color: #a8b5a9; }
 .footer-contact strong { color: var(--live-lime); }
 .footer-copy { color: #8c9b8d; }
+.font-credit { color: inherit; text-underline-offset: 2px; }
 .top-button { width: 48px; height: 48px; border-radius: 50%; border-color: #d4dfc8; box-shadow: 0 4px 18px #10231020; color: var(--live-green); }
 .top-button span { font-size: 10px; }
 .top-button-chevron { width: 11px; height: 11px; border-width: 2px; border-color: var(--live-green); }

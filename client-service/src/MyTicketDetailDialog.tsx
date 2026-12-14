@@ -320,7 +320,7 @@ export default function MyTicketDetailDialog({ reservationId, request, onClose, 
     <footer><button type="button" onClick={onClose} disabled={isProcessing}>닫기</button></footer>
     {confirmCancellation && <div className="my-ticket-refund-confirm-backdrop" role="presentation">
       <section className="my-ticket-refund-confirm" role="alertdialog" aria-modal="true" aria-labelledby="cancel-confirm-title" aria-describedby="cancel-confirm-message">
-        <div className="my-ticket-refund-confirm-icon" aria-hidden="true">!</div>
+        <div className="my-ticket-refund-confirm-icon"><span className="tossface-icon" aria-hidden="true">⚠</span></div>
         <h2 id="cancel-confirm-title">예매 취소 확인</h2>
         <p id="cancel-confirm-message">입금 대기 중인 예매의 좌석 {detail?.tickets.length}매를 모두 취소하시겠습니까?<br />취소 후에는 발급된 가상계좌로 입금하지 마세요.</p>
         <div className="my-ticket-refund-confirm-actions">
@@ -331,7 +331,7 @@ export default function MyTicketDetailDialog({ reservationId, request, onClose, 
     </div>}
     {confirmTicket && <div className="my-ticket-refund-confirm-backdrop" role="presentation">
       <section className="my-ticket-refund-confirm" role="alertdialog" aria-modal="true" aria-labelledby="refund-confirm-title" aria-describedby="refund-confirm-message">
-        <div className="my-ticket-refund-confirm-icon" aria-hidden="true">!</div>
+        <div className="my-ticket-refund-confirm-icon"><span className="tossface-icon" aria-hidden="true">⚠</span></div>
         <h2 id="refund-confirm-title">환불 확인</h2>
         <p id="refund-confirm-message"><strong>{selectionLabel || seatName(confirmTicket)}</strong> 좌석을 환불하시겠습니까?<br />환불 후에는 되돌릴 수 없습니다.</p>
         <div className="my-ticket-refund-confirm-actions">
@@ -342,7 +342,7 @@ export default function MyTicketDetailDialog({ reservationId, request, onClose, 
     </div>}
     {refundAlert && <div className="my-ticket-refund-confirm-backdrop" role="presentation">
       <section className="my-ticket-refund-confirm" role="alertdialog" aria-modal="true" aria-labelledby="refund-alert-title" aria-describedby="refund-alert-message">
-        <div className={`my-ticket-refund-confirm-icon ${refundAlert.kind}`} aria-hidden="true">{refundAlert.kind === 'success' ? '✓' : '!'}</div>
+        <div className={`my-ticket-refund-confirm-icon ${refundAlert.kind}`}><span className="tossface-icon" aria-hidden="true">{refundAlert.kind === 'success' ? '✅' : '⚠'}</span></div>
         <h2 id="refund-alert-title">{refundAlert.kind === 'success' ? '처리 결과' : '안내'}</h2>
         <p id="refund-alert-message">{refundAlert.message}</p>
         <div className="my-ticket-refund-confirm-actions single">

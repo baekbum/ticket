@@ -247,12 +247,12 @@ export default function AccountManagement({ mode, request, onClose, onWithdrawn 
     {notice && <p className="my-ticket-management-notice" role="status">{notice}</p>}
     {loading ? <p className="my-ticket-state" role="status">정보를 불러오는 중입니다.</p> : mode === 'profile' && profileView === 'menu' ? <div className="my-ticket-management-menu">
       <button type="button" className="my-ticket-management-card" onClick={() => moveProfileView('profile')}>
-        <span className="my-ticket-management-card-icon" aria-hidden="true">👤</span>
+        <span className="my-ticket-management-card-icon"><span className="tossface-icon" aria-hidden="true">👤</span></span>
         <span><strong>기본정보 확인</strong><small>연락처와 이메일 등 회원 정보를 확인하고 수정합니다.</small></span>
         <b aria-hidden="true">›</b>
       </button>
       <button type="button" className="my-ticket-management-card" onClick={() => moveProfileView('loginHistory')}>
-        <span className="my-ticket-management-card-icon" aria-hidden="true">🔐</span>
+        <span className="my-ticket-management-card-icon"><span className="tossface-icon" aria-hidden="true">🔐</span></span>
         <span><strong>로그인 기록 확인</strong><small>최근 로그인 결과와 접속 기기, IP 주소를 확인합니다.</small></span>
         <b aria-hidden="true">›</b>
       </button>

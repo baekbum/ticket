@@ -347,7 +347,13 @@ const initialFindPasswordForm = {
 };
 
 const savedLoginIdCookieName = 'ticksy.savedLoginId';
-const categories = ['콘서트', '뮤지컬/연극', '팬클럽/팬미팅', '클래식', '전시/행사'];
+const categories = [
+  ['콘서트', '🎤'],
+  ['뮤지컬/연극', '🎭'],
+  ['팬클럽/팬미팅', '💝'],
+  ['클래식', '🎻'],
+  ['전시/행사', '🖼'],
+] as const;
 const calendarWeekdays = ['일', '월', '화', '수', '목', '금', '토'];
 const categoryPageConfigs: Record<
   'concertList' | 'musicalPlayList' | 'fanclubFanmeetingList' | 'classicList' | 'exhibitionEventList',
@@ -785,13 +791,14 @@ function writeQueueWindowMessage(
       <head>
         <meta charset="UTF-8" />
         <title>Tickey 예매 대기</title>
+        <link rel="stylesheet" href="/fonts.css" />
         <style>
           body {
             align-items: center;
             background: #f5f6f8;
             color: #1f2937;
             display: flex;
-            font-family: Arial, sans-serif;
+            font-family: var(--app-font);
             height: 100vh;
             justify-content: center;
             margin: 0;
@@ -1191,9 +1198,7 @@ function CustomAlertModal({
         aria-describedby="custom-alert-message"
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <div className="custom-alert-icon" aria-hidden="true">
-          !
-        </div>
+        <div className="custom-alert-icon"><span className="tossface-icon" aria-hidden="true">⚠</span></div>
         <h2 id="custom-alert-title">안내</h2>
         <p id="custom-alert-message">{alert.message}</p>
         <button className="custom-alert-button" type="button" autoFocus onClick={onClose}>
@@ -1356,13 +1361,13 @@ function Header({
             )}
           </div>
           <input aria-label="공연 검색" placeholder="공연·아티스트·장소 검색" value={keyword} maxLength={100} onChange={(event) => setKeyword(event.target.value)} />
-          <button className="search-submit" type="submit" aria-label="검색" />
+          <button className="search-submit" type="submit" aria-label="검색"><span className="tossface-icon" aria-hidden="true">🔍</span></button>
         </form>
       </div>
 
       <nav className="category-nav" aria-label="공연 카테고리">
         <div className="category-links">
-          {categories.map((category) => (
+          {categories.map(([category, icon]) => (
             <button
               className={
                 (currentPage === 'concertList' && category === '콘서트') ||
@@ -1389,7 +1394,7 @@ function Header({
                 }
               }}
             >
-              {category}
+              <span className="tossface-icon" aria-hidden="true">{icon}</span> {category}
             </button>
           ))}
         </div>
@@ -1398,7 +1403,7 @@ function Header({
           type="button"
           onClick={() => navigateFromHeader(loginUserName ? 'myTicket' : 'login')}
         >
-          마이티켓
+          <span className="tossface-icon" aria-hidden="true">🎟</span> 마이티켓
         </button>
       </nav>
     </header>
@@ -4483,11 +4488,7 @@ function FindPasswordPage({ onNavigate }: { onNavigate: (page: Page) => void }) 
                   onClick={() => setIsPasswordVisible((isVisible) => !isVisible)}
                   aria-label={isPasswordVisible ? '비밀번호 숨기기' : '비밀번호 보기'}
                 >
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M2.8 12s3.4-5.2 9.2-5.2S21.2 12 21.2 12 17.8 17.2 12 17.2 2.8 12 2.8 12Z" />
-                    <circle cx="12" cy="12" r="2.8" />
-                    {!isPasswordVisible && <line x1="4.5" y1="19.5" x2="19.5" y2="4.5" />}
-                  </svg>
+                  <span className="tossface-icon" aria-hidden="true">{isPasswordVisible ? '👁' : '🔒'}</span>
                 </button>
               </div>
             </label>
@@ -4723,11 +4724,7 @@ function SignupPage({ onNavigate }: { onNavigate: (page: Page) => void }) {
                 onClick={() => setIsSignupPasswordVisible((isVisible) => !isVisible)}
                 aria-label={isSignupPasswordVisible ? '비밀번호 숨기기' : '비밀번호 보기'}
               >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M2.8 12s3.4-5.2 9.2-5.2S21.2 12 21.2 12 17.8 17.2 12 17.2 2.8 12 2.8 12Z" />
-                  <circle cx="12" cy="12" r="2.8" />
-                  {!isSignupPasswordVisible && <line x1="4.5" y1="19.5" x2="19.5" y2="4.5" />}
-                </svg>
+                <span className="tossface-icon" aria-hidden="true">{isSignupPasswordVisible ? '👁' : '🔒'}</span>
               </button>
             </div>
           </label>
@@ -4917,7 +4914,9 @@ function SiteFooter({
           </div>
         </div>
 
-        <p className="footer-copy">© Tickey Corp. All rights reserved.</p>
+        <p className="footer-copy">
+          © Tickey Corp. All rights reserved. · <a className="font-credit" href="https://toss.im/tossface/copyright" target="_blank" rel="noreferrer">아이콘 제공 · 토스팀 토스페이스</a>
+        </p>
       </div>
     </footer>
   );

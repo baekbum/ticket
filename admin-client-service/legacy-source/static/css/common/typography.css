@@ -1,0 +1,98 @@
+@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css');
+@import url('https://cdn.jsdelivr.net/gh/toss/tossface@v1.6.1/dist/tossface.css');
+
+:root {
+  --app-font: 'Pretendard Variable', 'Noto Sans KR', 'Malgun Gothic', system-ui, sans-serif;
+}
+
+.ti {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.2em;
+  font-family: Tossface, 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+  font-weight: 400;
+  font-style: normal;
+  line-height: 1;
+  letter-spacing: normal;
+  vertical-align: -.08em;
+}
+
+.ti::before { content: var(--admin-icon, '') / ''; }
+
+/* 기존 React 및 iframe 아이콘 이름으로 같은 토스페이스 글리프를 사용합니다. */
+.ti-users, .ti-users-group { --admin-icon: '👥'; }
+.ti-user, .ti-user-plus { --admin-icon: '👤'; }
+.ti-user-cog { --admin-icon: '🪪'; }
+.ti-calendar, .ti-calendar-event { --admin-icon: '📅'; }
+.ti-calendar-plus, .ti-calendar-stats { --admin-icon: '🗓'; }
+.ti-list-check, .ti-clipboard-check { --admin-icon: '📋'; }
+.ti-list-details { --admin-icon: '📝'; }
+.ti-armchair { --admin-icon: '💺'; }
+.ti-truck-delivery { --admin-icon: '🚚'; }
+.ti-truck-off { --admin-icon: '📦'; }
+.ti-refresh, .ti-restore { --admin-icon: '🔄'; }
+.ti-refresh-alert { --admin-icon: '↩'; }
+.ti-receipt { --admin-icon: '🧾'; }
+.ti-discount-2, .ti-discount-check { --admin-icon: '🏷'; }
+.ti-ticket, .ti-ticket-off { --admin-icon: '🎟'; }
+.ti-help-circle, .ti-message-question { --admin-icon: '❓'; }
+.ti-speakerphone { --admin-icon: '📢'; }
+.ti-messages, .ti-message-circle { --admin-icon: '💬'; }
+.ti-shield-search { --admin-icon: '🛡'; }
+.ti-history { --admin-icon: '🕒'; }
+.ti-login-2, .ti-logout { --admin-icon: '🚪'; }
+.ti-activity, .ti-chart-line { --admin-icon: '📈'; }
+.ti-database, .ti-server { --admin-icon: '🗄'; }
+.ti-database-import, .ti-inbox { --admin-icon: '📥'; }
+.ti-file-upload, .ti-send { --admin-icon: '📤'; }
+.ti-database-minus, .ti-database-x { --admin-icon: '🗃'; }
+.ti-alert-triangle { --admin-icon: '⚠'; }
+.ti-flask { --admin-icon: '🧪'; }
+.ti-sun { --admin-icon: '☀'; }
+.ti-moon { --admin-icon: '🌙'; }
+.ti-info-circle { --admin-icon: 'ℹ'; }
+.ti-photo, .ti-photo-off, .ti-photo-plus { --admin-icon: '🖼'; }
+.ti-paperclip { --admin-icon: '📎'; }
+.ti-adjustments-check, .ti-adjustments-horizontal, .ti-filter { --admin-icon: '🎛'; }
+.ti-archive { --admin-icon: '🗃'; }
+.ti-bolt { --admin-icon: '⚡'; }
+.ti-brand-docker { --admin-icon: '🐳'; }
+.ti-brand-slack { --admin-icon: '💬'; }
+.ti-check, .ti-checkbox { --admin-icon: '✅'; }
+.ti-click { --admin-icon: '🖱'; }
+.ti-copy { --admin-icon: '📄'; }
+.ti-credit-card, .ti-credit-card-off { --admin-icon: '💳'; }
+.ti-delete, .ti-trash, .ti-trash-x { --admin-icon: '🗑'; }
+.ti-device-floppy { --admin-icon: '💾'; }
+.ti-edit { --admin-icon: '✏'; }
+.ti-eye { --admin-icon: '👁'; }
+.ti-key, .ti-key-off { --admin-icon: '🔑'; }
+.ti-layers-intersect, .ti-layout-grid, .ti-layout-grid-add { --admin-icon: '🗂'; }
+.ti-list-search, .ti-search, .ti-zoom-in { --admin-icon: '🔍'; }
+.ti-zoom-out { --admin-icon: '🔎'; }
+.ti-loader-2 { --admin-icon: '⏳'; }
+.ti-lock-open { --admin-icon: '🔓'; }
+.ti-map { --admin-icon: '🗺'; }
+.ti-map-pin { --admin-icon: '📍'; }
+.ti-pin-filled { --admin-icon: '📌'; }
+.ti-plus { --admin-icon: '➕'; }
+
+/* 방향과 창 조작 기호는 현재 텍스트 색을 따릅니다. */
+.ti-arrow-down, .ti-arrow-right, .ti-external-link, .ti-x, .ti-minus,
+.ti-window-maximize, .ti-arrows-maximize, .ti-arrows-minimize { font-family: var(--app-font); }
+.ti-arrow-down { --admin-icon: '↓'; }
+.ti-arrow-right { --admin-icon: '→'; }
+.ti-external-link, .ti-arrows-maximize { --admin-icon: '↗'; }
+.ti-arrows-minimize { --admin-icon: '↙'; }
+.ti-window-maximize { --admin-icon: '□'; }
+.ti-x { --admin-icon: '×'; }
+.ti-minus { --admin-icon: '−'; }
+.ti-chevron-down::before, .ti-chevron-right::before {
+  width: .42em;
+  height: .42em;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-.12em) rotate(45deg);
+}
+.ti-chevron-right::before { transform: translateX(-.12em) rotate(-45deg); }

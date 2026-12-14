@@ -1,5 +1,5 @@
 import './CustomerServicePage.css';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 
 export type CustomerServiceTab = 'notice' | 'guide' | 'faq' | 'inquiry';
 export type GuideTab = 'booking' | 'cancel' | 'delivery';
@@ -31,42 +31,42 @@ const bookingSteps = [
   {
     title: '로그인',
     description: '예매 전 Ticksy에 로그인하고 회원 정보를 확인해 주세요.',
-    icon: 'user',
+    icon: '👤',
   },
   {
     title: '공연 선택',
     description: '카테고리 또는 검색을 이용해 관람하고 싶은 공연을 선택해 주세요.',
-    icon: 'ticket',
+    icon: '🎟',
   },
   {
     title: '일정 선택',
     description: '공연 상세에서 관람 날짜와 회차를 선택한 뒤 예매하기를 눌러 주세요.',
-    icon: 'calendar',
+    icon: '📅',
   },
   {
     title: '좌석 선택',
     description: '좌석도에서 원하는 좌석을 고르세요. 선택한 좌석은 10분 동안 확보됩니다.',
-    icon: 'seat',
+    icon: '💺',
   },
   {
     title: '할인 선택',
     description: '사용 가능한 쿠폰과 할인 혜택을 확인하고 적용해 주세요.',
-    icon: 'coupon',
+    icon: '🏷',
   },
   {
     title: '수령 방법',
     description: '공연별로 제공되는 현장 수령 또는 배송 방법을 선택해 주세요.',
-    icon: 'box',
+    icon: '📦',
   },
   {
     title: '결제',
     description: '신용카드 또는 무통장입금 중 원하는 결제수단으로 결제해 주세요.',
-    icon: 'card',
+    icon: '💳',
   },
   {
     title: '예매 확인',
     description: '마이티켓의 예매 내역에서 예매 상태와 상세 정보를 확인할 수 있어요.',
-    icon: 'check',
+    icon: '✅',
   },
 ];
 
@@ -190,21 +190,6 @@ const inquiryCategories: Array<{ value: InquiryCategory; label: string }> = [
   { value: 'ETC', label: '기타' },
 ];
 
-function GuideIcon({ name }: { name: string }) {
-  const paths: Record<string, ReactNode> = {
-    user: <><circle cx="12" cy="8" r="3.5" /><path d="M5.5 20c.5-4.1 2.7-6 6.5-6s6 1.9 6.5 6" /></>,
-    ticket: <><path d="M4 7.5A2.5 2.5 0 0 0 4 12.5V17h16v-4.5a2.5 2.5 0 0 0 0-5V3H4z" /><path d="M12 5.5v2M12 11v2M12 16.5v.5" /></>,
-    calendar: <><rect x="3.5" y="5" width="17" height="15" rx="2" /><path d="M8 3v4M16 3v4M3.5 9.5h17M8 13h3M8 16.5h6" /></>,
-    seat: <><path d="M6 11V7.5a2 2 0 0 1 4 0V11M14 11V7.5a2 2 0 0 1 4 0V11M4 11v4a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-4M7 18v3M17 18v3" /></>,
-    coupon: <><path d="M4 6h16v4a2.5 2.5 0 0 0 0 5v4H4v-4a2.5 2.5 0 0 0 0-5z" /><path d="m9 15 6-6M9.5 9.5h.01M14.5 14.5h.01" /></>,
-    box: <><path d="m4 8 8-4 8 4-8 4zM4 8v9l8 4 8-4V8M12 12v9" /></>,
-    card: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 9h18M7 15h4" /></>,
-    check: <><circle cx="12" cy="12" r="9" /><path d="m8 12 2.7 2.7L16.5 9" /></>,
-  };
-
-  return <svg viewBox="0 0 24 24" aria-hidden="true">{paths[name]}</svg>;
-}
-
 function BookingGuide() {
   return (
     <section className="guide-panel" aria-labelledby="booking-guide-title">
@@ -217,7 +202,7 @@ function BookingGuide() {
         {bookingSteps.map((step, index) => (
           <li key={step.title}>
             <div className="booking-step-number">{String(index + 1).padStart(2, '0')}</div>
-            <div className="booking-step-icon"><GuideIcon name={step.icon} /></div>
+            <div className="booking-step-icon"><span className="tossface-icon" aria-hidden="true">{step.icon}</span></div>
             <div>
               <h4>{step.title}</h4>
               <p>{step.description}</p>
@@ -287,13 +272,13 @@ function DeliveryGuide() {
       </div>
       <div className="delivery-card-grid">
         <article>
-          <div className="delivery-card-icon"><GuideIcon name="box" /></div>
+          <div className="delivery-card-icon"><span className="tossface-icon" aria-hidden="true">📦</span></div>
           <h4>배송</h4>
           <p>결제 확인 후 등록된 주소로 티켓을 보내드립니다. 배송 시작일은 공연 상세에서 확인해 주세요.</p>
           <ul><li>주소와 연락처를 정확히 입력해 주세요.</li><li>발송 후 주소 변경이 제한될 수 있어요.</li></ul>
         </article>
         <article>
-          <div className="delivery-card-icon"><GuideIcon name="ticket" /></div>
+          <div className="delivery-card-icon"><span className="tossface-icon" aria-hidden="true">🎟</span></div>
           <h4>현장 수령</h4>
           <p>공연 당일 매표소에서 예매자 확인 후 티켓을 받을 수 있습니다.</p>
           <ul><li>예매번호와 실물 신분증을 지참해 주세요.</li><li>할인 예매 시 증빙 서류가 필요합니다.</li></ul>
@@ -837,7 +822,7 @@ export default function CustomerServicePage({
 
           {!isLoggedIn && (
             <div className="inquiry-login-gate">
-              <div className="inquiry-login-icon" aria-hidden="true">?</div>
+              <div className="inquiry-login-icon"><span className="tossface-icon" aria-hidden="true">💬</span></div>
               <h3>로그인이 필요한 서비스입니다.</h3>
               <p>로그인 후 문의를 등록하고 답변 상태를 확인할 수 있습니다.</p>
               <button type="button" onClick={onLogin}>로그인</button>
