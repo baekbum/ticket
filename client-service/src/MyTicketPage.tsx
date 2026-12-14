@@ -124,7 +124,7 @@ export default function MyTicketPage({ request, onWithdrawn, onPasswordChanged }
     </nav>
     {tab === 'home' && <div className="my-ticket-overview">
       <div className="my-ticket-member">
-        <div className="my-ticket-member-icon" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M8 14h32v24H8zM8 14l16 17 16-17M15 8h18" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/></svg></div>
+        <div className="my-ticket-member-icon"><span className="tossface-icon" aria-hidden="true">📩</span></div>
         <div className="my-ticket-member-content"><small>MY TICKET</small><h2>{profile?.name || profile?.userId || '나의 예매 내역'}</h2><p>예매한 공연과 티켓을 한눈에 확인하세요.</p>
           <div className="my-ticket-member-actions">
             <button type="button" onClick={() => setManagement(management === 'profile' ? null : 'profile')} aria-expanded={management === 'profile'}>기본정보 관리</button>

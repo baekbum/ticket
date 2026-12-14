@@ -1,3 +1,4 @@
+@import url('../common/typography.css');
 
   *, *::before, *::after {
     box-sizing: border-box;
@@ -29,7 +30,7 @@
     width: 100vw;
     overflow: hidden;
     background: var(--bg);
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-family: var(--app-font);
     -webkit-font-smoothing: antialiased;
     display: flex;
     justify-content: center;
@@ -780,7 +781,7 @@
   }
 
   html, body {
-    font-family: 'Inter', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-family: var(--app-font);
   }
 
   body {
@@ -1543,7 +1544,7 @@
     --text-muted: #607568;
     background: var(--card-bg);
     color: var(--text-primary);
-    font-family: Pretendard, 'Noto Sans KR', 'Malgun Gothic', Inter, system-ui, sans-serif;
+    font-family: var(--app-font);
   }
 
   .dark-mode #embed-content {

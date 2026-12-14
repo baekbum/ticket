@@ -1,11 +1,11 @@
 :root {
-  font-family: Pretendard, 'Noto Sans KR', 'Malgun Gothic', Inter, system-ui, sans-serif;
+  font-family: var(--app-font);
   color: #202638;
   background: #f5f6fa;
 }
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; width: 100%; min-height: 100%; }
-button, input { font: inherit; }
+button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
 .brand { display: flex; align-items: center; gap: 10px; font-size: 21px; font-weight: 800; white-space: nowrap; }
 .brand small { font-size: 11px; font-weight: 700; color: #6d55c9; background: #eee8ff; border-radius: 6px; padding: 5px 7px; }
@@ -156,6 +156,9 @@ button { cursor: pointer; }
 }
 
 .admin-sidebar-title { margin: 0 0 14px; padding: 0 11px; color: #a3bdad; font-size: 11px; font-weight: 750; }
+.font-credit { font-size: 11px; color: inherit; text-underline-offset: 2px; }
+.admin-sidebar .font-credit { display: inline-block; margin: 16px 11px 0; color: #a3bdad; }
+.login-card .font-credit { display: inline-block; margin-top: 16px; }
 .admin-sidebar > button { margin-bottom: 8px; }
 .admin-sidebar section + section { margin-top: 4px; }
 .admin-sidebar button {
@@ -217,7 +220,6 @@ button { cursor: pointer; }
 .operations-refresh-toggle, .operations-refresh-period { display: inline-flex; align-items: center; gap: 8px; }
 .operations-refresh-toggle { min-height: 40px; padding: 4px 6px; border: 0; border-radius: 8px; background: transparent; color: var(--admin-ink); font-weight: 700; }
 .operations-refresh-icon { display: inline-grid; flex: none; place-items: center; width: 18px; height: 18px; color: var(--admin-muted); font-size: 18px; line-height: 1; }
-.operations-refresh-icon::before { transform: scaleX(-1); }
 .operations-refresh-toggle[aria-checked="true"] .operations-refresh-icon { color: var(--admin-green); }
 @media (prefers-reduced-motion: no-preference) {
   .operations-refresh-toggle[aria-checked="true"] .operations-refresh-icon { animation: operations-refresh-spin 3s linear infinite; }
