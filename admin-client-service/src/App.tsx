@@ -65,6 +65,10 @@ type EmbeddedWindow = { id: number; menu: string; title: string; version: number
 
 function Icon({ name }: { name: string }) { return <i className={`ti ti-${name}`} aria-hidden="true" />; }
 
+function FontCredit() {
+  return <a className="font-credit" href="https://toss.im/tossface/copyright" target="_blank" rel="noreferrer">아이콘 제공 · 토스팀 토스페이스</a>;
+}
+
 function getRememberedId(): string {
   try { return localStorage.getItem(rememberedIdKey) || ''; }
   catch { return ''; }
@@ -133,6 +137,7 @@ function Login({ onLogin, dark, onToggleTheme }: { onLogin: (user: AdminUser) =>
       }} />아이디 기억</label>
       {error && <p className="form-error" role="alert">{error}</p>}
       <button className="primary-button" disabled={busy} type="submit">{busy ? '확인 중…' : '로그인하기'}</button>
+      <FontCredit />
     </form>
   </div>;
 }
@@ -427,6 +432,7 @@ function Dashboard({ user, onLogout, dark, onToggleTheme }: { user: AdminUser; o
             )}</div>
           </section>;
         })}
+        <FontCredit />
       </nav>
       <main className="admin-main" inert={mobileMenuOpen}>
         {menu === 'operationsHome'

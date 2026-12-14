@@ -149,15 +149,7 @@
   background: #edfff2;
   color: #00aa34;
 }
-.booking-step-icon svg, .delivery-card-icon svg {
-  width: 29px;
-  height: 29px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.7;
-}
+.booking-step-icon, .delivery-card-icon { font-size: 31px; }
 .booking-step-list h4 { margin: 0 0 8px; font-size: 17px; letter-spacing: -.025em; }
 .booking-step-list p { margin: 0; color: #777; font-size: 14px; line-height: 1.65; word-break: keep-all; }
 
@@ -347,7 +339,7 @@
   .booking-step-list { grid-template-columns: 1fr; }
   .booking-step-list li, .booking-step-list li:nth-child(even) { grid-template-columns: 36px 52px 1fr; margin: 0; padding: 22px 0; border-right: 0; }
   .booking-step-icon { width: 52px; height: 52px; border-radius: 15px; }
-  .booking-step-icon svg { width: 25px; height: 25px; }
+  .booking-step-icon { font-size: 26px; }
   .guide-panel-heading h3 { font-size: 21px; }
   .guide-callout { grid-template-columns: 1fr; }
   .delivery-card-grid { grid-template-columns: 1fr; }

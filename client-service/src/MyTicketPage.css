@@ -19,7 +19,7 @@
 .my-ticket-member h2 { margin: 8px 0; font-size: 28px; font-weight: 500; }
 .my-ticket-member p, .my-ticket-member small { color: #777; font-size: 13px; }
 .my-ticket-member-icon { display: grid; place-items: center; width: 72px; height: 72px; flex-shrink: 0; border-radius: 16px; background: #eff6eb; color: #237344; }
-.my-ticket-member-icon svg { width: 42px; height: 42px; }
+.my-ticket-member-icon { font-size: 37px; }
 .my-ticket-member-content { min-width: 0; }
 .my-ticket-member-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
 .my-ticket-member-actions button { padding: 9px 14px; border: 1px solid #b9d5bc; border-radius: 8px; background: white; color: #237344; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
@@ -197,7 +197,7 @@
   .my-ticket-history-row { grid-template-columns: 1fr; }
   .my-ticket-member { padding: 20px; gap: 16px; }
   .my-ticket-member-icon { width: 48px; height: 48px; border-radius: 12px; }
-  .my-ticket-member-icon svg { width: 28px; height: 28px; }
+  .my-ticket-member-icon { font-size: 26px; }
   .my-ticket-member h2 { font-size: 22px; }
   .my-ticket-management { padding: 20px; }
   .my-ticket-management-menu { grid-template-columns: 1fr; }
