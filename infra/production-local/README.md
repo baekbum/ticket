@@ -46,6 +46,17 @@ smoke ps
 - `smoke down`은 컨테이너와 네트워크를 정리하고 명명 볼륨을 보존합니다. 다음에 시작할 때는 `smoke up -d`를 실행합니다.
 - 모든 서비스의 재시작 정책은 `no`입니다. Docker Desktop을 다시 켜도 직접 시작할 때까지 중지 상태에 있습니다.
 
+## Docker Hub 릴리스 실행
+
+릴리스 기록이 갱신된 `main`을 받은 뒤, Docker Desktop을 켜고 저장소 루트의 PowerShell에서 실행합니다.
+
+```powershell
+.\infra\production-local\deploy-local.ps1 -Version v1.0.1 -CheckOnly
+.\infra\production-local\deploy-local.ps1 -Version v1.0.1
+```
+
+스크립트는 `infra/image-manifests/releases/<버전>.yml`에서 서비스별 이미지 태그를 읽습니다. `compose.yml`과 로컬의 `compose.override.yml`을 함께 사용하므로 현재 프로젝트와 DB·업로드 볼륨 연결을 유지합니다. Docker Hub의 앱 이미지 10개를 실행하며, 공유 DB는 기존의 PostgreSQL 이미지를 사용합니다. 이전 릴리스로 돌아가려면 같은 명령에 이전 버전을 지정합니다.
+
 ## 스모크 검증
 
 ```sh
