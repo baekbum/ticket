@@ -76,16 +76,18 @@ jobs:
     needs: [backend, frontend, docker-config]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    concurrency:
+      group: ticksy-image-release
+      queue: max
     permissions:
       actions: read
-      contents: read
+      contents: write
     env:
       DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
       COMMIT_SHA: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v6
         with:
-          persist-credentials: false
           fetch-depth: 0
       - name: Select images changed since the last successful publish
         id: images
@@ -93,17 +95,26 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          successful_shas=$(gh api --method GET \
-            "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
-            -f branch="$GITHUB_REF_NAME" -f event=push -f status=success -F per_page=30 \
-            --jq '.workflow_runs[].head_sha')
-          base=''
-          while IFS= read -r sha; do
-            if [[ -n "$sha" && "$sha" != "$GITHUB_SHA" ]] && git merge-base --is-ancestor "$sha" "$GITHUB_SHA"; then
-              base="$sha"
-              break
-            fi
-          done <<< "$successful_shas"
+          git fetch origin main
+          base=$(git log origin/main -1 --grep='^Ticksy-Image-Source: ' \
+            --format='%(trailers:key=Ticksy-Image-Source,valueonly)')
+          if [[ -n "$base" ]] && git merge-base --is-ancestor "$GITHUB_SHA" "$base"; then
+            echo 'targets=' >> "$GITHUB_OUTPUT"
+            echo 'This commit is already covered by a recorded image publish.'
+            exit 0
+          fi
+          if [[ -z "$base" ]]; then
+            successful_shas=$(gh api --method GET \
+              "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+              -f branch=main -f event=push -f status=success -F per_page=30 \
+              --jq '.workflow_runs[].head_sha')
+            while IFS= read -r sha; do
+              if [[ -n "$sha" && "$sha" != "$GITHUB_SHA" ]] && git merge-base --is-ancestor "$sha" "$GITHUB_SHA"; then
+                base="$sha"
+                break
+              fi
+            done <<< "$successful_shas"
+          fi
           targets=$(bash .github/scripts/production-image-targets.sh "$base" "$GITHUB_SHA")
           echo "targets=$targets" >> "$GITHUB_OUTPUT"
           if [[ -n "$targets" ]]; then
@@ -132,4 +143,16 @@ jobs:
           BAKE_TARGETS: ${{ steps.images.outputs.targets }}
         run: |
           read -r -a targets <<< "$BAKE_TARGETS"
+          docker buildx bake --file infra/production/docker-bake.hcl --print "${targets[@]}" > "$RUNNER_TEMP/ticksy-bake.json"
           docker buildx bake --file infra/production/docker-bake.hcl --push "${targets[@]}"
+      - name: Record published image candidates on main
+        if: steps.images.outputs.targets != ''
+        shell: bash
+        run: |
+          git fetch origin main
+          worktree="$RUNNER_TEMP/ticksy-image-state"
+          git worktree add --detach "$worktree" origin/main
+          pwsh -File .github/scripts/record-image-candidates.ps1 \
+            -ManifestPath "$worktree/infra/image-manifests/candidates.yml" \
+            -BakePlan "$RUNNER_TEMP/ticksy-bake.json" -Commit "$GITHUB_SHA"
+          bash .github/scripts/commit-image-manifests.sh "$worktree" 'ci: record Ticksy image candidates' "$GITHUB_SHA"

@@ -1,0 +1,11 @@
+auth-service: v1.0.0
+user-service: v1.0.0
+ticket-service: v1.0.0
+queue-service: v1.0.0
+admin-service: v1.0.0
+audit-service: v1.0.0
+support-service: v1.0.0
+payment-gateway-service: v1.0.0
+ingress: v1.0.0
+admin-client-service: v1.0.0
+patroni-pg16: v1.0.0

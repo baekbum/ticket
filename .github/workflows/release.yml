@@ -4,71 +4,33 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Release tag (e.g. v1.0.0)
+        description: Release version (e.g. v1.0.2)
         required: true
         type: string
-      auth-service:
-        description: auth-service SHA tag
-        required: true
-        type: string
-      user-service:
-        description: user-service SHA tag
-        required: true
-        type: string
-      ticket-service:
-        description: ticket-service SHA tag
-        required: true
-        type: string
-      queue-service:
-        description: queue-service SHA tag
-        required: true
-        type: string
-      admin-service:
-        description: admin-service SHA tag
-        required: true
-        type: string
-      audit-service:
-        description: audit-service SHA tag
-        required: true
-        type: string
-      support-service:
-        description: support-service SHA tag
-        required: true
-        type: string
-      payment-gateway-service:
-        description: payment-gateway-service SHA tag
-        required: true
-        type: string
-      ingress:
-        description: ingress SHA tag
-        required: true
-        type: string
-      admin-client-service:
-        description: admin-client-service SHA tag
-        required: true
-        type: string
-      patroni-pg16:
-        description: patroni-pg16 SHA tag
-        required: true
+      overrides:
+        description: Optional comma-separated image=tag overrides
+        required: false
         type: string
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ticksy-image-release
-  cancel-in-progress: false
+  queue: max
 
 jobs:
   release:
-    name: Validate and tag Docker Hub images
+    name: Validate and release Docker Hub images
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     env:
       DOCKERHUB_USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
     steps:
       - uses: actions/checkout@v6
         with:
-          persist-credentials: false
+          ref: main
+          fetch-depth: 0
       - name: Sign in to Docker Hub
         shell: bash
         env:
@@ -79,19 +41,15 @@ jobs:
             exit 1
           fi
           printf '%s' "$DOCKERHUB_ACCESS_TOKEN_FOR_TICKSY" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
-      - name: Check all images and publish the release tags
+      - name: Validate sources and tag candidate images
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ inputs.version }}
+          IMAGE_OVERRIDES: ${{ inputs.overrides }}
+        run: ./.github/scripts/release-images.ps1 -ManifestDirectory ./infra/image-manifests
+      - name: Save the release manifests on main
         shell: bash
         env:
           RELEASE_TAG: ${{ inputs.version }}
-          AUTH_SERVICE: ${{ inputs['auth-service'] }}
-          USER_SERVICE: ${{ inputs['user-service'] }}
-          TICKET_SERVICE: ${{ inputs['ticket-service'] }}
-          QUEUE_SERVICE: ${{ inputs['queue-service'] }}
-          ADMIN_SERVICE: ${{ inputs['admin-service'] }}
-          AUDIT_SERVICE: ${{ inputs['audit-service'] }}
-          SUPPORT_SERVICE: ${{ inputs['support-service'] }}
-          PAYMENT_GATEWAY_SERVICE: ${{ inputs['payment-gateway-service'] }}
-          INGRESS: ${{ inputs.ingress }}
-          ADMIN_CLIENT_SERVICE: ${{ inputs['admin-client-service'] }}
-          PATRONI_PG16: ${{ inputs['patroni-pg16'] }}
-        run: bash .github/scripts/release-images.sh
+        run: |
+          bash .github/scripts/commit-image-manifests.sh . "ci: record Ticksy release $RELEASE_TAG"
