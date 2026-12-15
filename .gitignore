@@ -62,6 +62,7 @@ output/
 *.env
 !*.env.example
 /infra/production-local/compose.override.yml
+/infra/deployment/
 
 ### Local ingress certificates and tools ###
 /infra/infra-ingress/certs/
